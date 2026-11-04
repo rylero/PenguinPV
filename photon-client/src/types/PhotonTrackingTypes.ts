@@ -70,6 +70,19 @@ export interface MultitagResult {
   fiducialIDsUsed: number[];
 }
 
+export interface TagExposureReading {
+  hasSamples: boolean;
+  usedLiveTags: boolean;
+  mean: number;
+  pctLow: number;
+  pctHigh: number;
+  sampleCount: number;
+  exposure: number;
+  gain?: number;
+  brightness?: number;
+  knob?: "hold" | "exposure" | "gain" | "brightness";
+}
+
 export interface PipelineResult {
   sequenceID: number;
   fps: number;
@@ -81,4 +94,5 @@ export interface PipelineResult {
   multitagResult?: MultitagResult;
   // Object detection class names -- empty if not doing object detection
   classNames: string[];
+  tagExposure?: TagExposureReading;
 }

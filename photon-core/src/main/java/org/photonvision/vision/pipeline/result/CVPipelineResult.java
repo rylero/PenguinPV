@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import org.photonvision.common.util.math.MathUtils;
 import org.photonvision.targeting.MultiTargetPNPResult;
+import org.photonvision.vision.apriltag.TagExposureMeter;
 import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.opencv.Releasable;
 import org.photonvision.vision.target.TrackedTarget;
@@ -36,6 +37,11 @@ public class CVPipelineResult implements Releasable {
     public final Frame inputAndOutputFrame;
     public Optional<MultiTargetPNPResult> multiTagResult;
     public final List<String> objectDetectionClassNames;
+    public TagExposureMeter.Reading tagExposure = TagExposureMeter.Reading.empty();
+    public double appliedExposure = Double.NaN;
+    public int appliedGain = 0;
+    public int appliedBrightness = 50;
+    public String tagExposureKnob = "hold";
 
     public CVPipelineResult(
             long sequenceID,

@@ -28,6 +28,8 @@ import org.photonvision.common.util.math.MathUtils;
 import org.photonvision.estimation.TargetModel;
 import org.photonvision.targeting.MultiTargetPNPResult;
 import org.photonvision.vision.apriltag.AprilTagFamily;
+import org.photonvision.vision.apriltag.NapaMode;
+import org.photonvision.vision.apriltag.TagExposureMeter;
 import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.FrameThresholdType;
 import org.photonvision.vision.pipe.CVPipe.CVPipeResult;
@@ -38,6 +40,8 @@ import org.photonvision.vision.pipe.impl.AprilTagPoseEstimatorPipe.AprilTagPoseE
 import org.photonvision.vision.pipe.impl.CalculateFPSPipe;
 import org.photonvision.vision.pipe.impl.MultiTargetPNPPipe;
 import org.photonvision.vision.pipe.impl.MultiTargetPNPPipe.MultiTargetPNPPipeParams;
+import org.photonvision.vision.pipe.impl.NapaDetectionPipe;
+import org.photonvision.vision.pipe.impl.NapaDetectionPipe.NapaDetectionPipeParams;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 import org.photonvision.vision.target.TrackedTarget;
 import org.photonvision.vision.target.TrackedTarget.TargetCalculationParameters;
@@ -54,11 +58,14 @@ import org.wpilib.vision.apriltag.AprilTagPoseEstimator.Config;
 public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipelineSettings> {
     private static final Logger logger = new Logger(AprilTagPipeline.class, LogGroup.VisionModule);
 
+    private final NapaDetectionPipe napaDetectionPipe = new NapaDetectionPipe();
     private final AprilTagDetectionPipe aprilTagDetectionPipe = new AprilTagDetectionPipe();
     private final AprilTagPoseEstimatorPipe singleTagPoseEstimatorPipe =
             new AprilTagPoseEstimatorPipe();
     private final MultiTargetPNPPipe multiTagPNPPipe = new MultiTargetPNPPipe();
     private final CalculateFPSPipe calculateFPSPipe = new CalculateFPSPipe();
+    private List<int[]> lastExposureRois = List.of();
+    private long lastExposureRoiNanos;
 
     private static final FrameThresholdType PROCESSING_TYPE = FrameThresholdType.GREYSCALE;
 
@@ -87,26 +94,40 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
             tagModel = TargetModel.kAprilTag16h5;
         }
 
-        var config = new AprilTagDetector.Config();
-        config.numThreads = settings.threads;
-        config.refineEdges = settings.refineEdges;
-        config.quadSigma = (float) settings.blur;
-        config.quadDecimate = settings.decimate;
+        if (settings.napaMode == NapaMode.Upstream) {
+            var config = new AprilTagDetector.Config();
+            config.numThreads = settings.threads;
+            config.refineEdges = settings.refineEdges;
+            config.quadSigma = (float) settings.blur;
+            config.quadDecimate = settings.decimate;
 
-        var quadParams = new AprilTagDetector.QuadThresholdParameters();
-        // 5 was the default minClusterPixels in WPILib prior to 2025
-        // increasing it causes detection problems when decimate > 1
-        quadParams.minClusterPixels = 5;
-        // these are the same as the values in WPILib 2025
-        // setting them here to prevent upstream changes from changing behavior of the detector
-        quadParams.maxNumMaxima = 10;
-        quadParams.criticalAngle = 45 * Math.PI / 180.0;
-        quadParams.maxLineFitMSE = 10.0f;
-        quadParams.minWhiteBlackDiff = 5;
-        quadParams.deglitch = false;
+            var quadParams = new AprilTagDetector.QuadThresholdParameters();
+            // 5 was the default minClusterPixels in WPILib prior to 2025
+            // increasing it causes detection problems when decimate > 1
+            quadParams.minClusterPixels = 5;
+            // these are the same as the values in WPILib 2025
+            // setting them here to prevent upstream changes from changing behavior of the detector
+            quadParams.maxNumMaxima = 10;
+            quadParams.criticalAngle = 45 * Math.PI / 180.0;
+            quadParams.maxLineFitMSE = 10.0f;
+            quadParams.minWhiteBlackDiff = 5;
+            quadParams.deglitch = false;
 
-        aprilTagDetectionPipe.setParams(
-                new AprilTagDetectionPipeParams(settings.tagFamily, config, quadParams));
+            aprilTagDetectionPipe.setParams(
+                    new AprilTagDetectionPipeParams(settings.tagFamily, config, quadParams));
+        } else {
+            applyNapaMode(settings);
+            // maxHamming is NAPA's decode budget; settings.hammingDist still filters afterwards.
+            napaDetectionPipe.setParams(
+                    new NapaDetectionPipeParams(
+                            settings.tagFamily,
+                            settings.napaFullMinTagPx,
+                            settings.napaCropMinTagPx,
+                            settings.napaCropMarginPx,
+                            settings.napaAcquireEvery,
+                            settings.napaMaxHamming,
+                            settings.napaUseCrops));
+        }
 
         if (frameStaticProperties.cameraCalibration != null) {
             var cameraMatrix = frameStaticProperties.cameraCalibration.getCameraIntrinsicsMat();
@@ -140,7 +161,9 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         }
 
         CVPipeResult<List<AprilTagDetection>> tagDetectionPipeResult =
-                aprilTagDetectionPipe.run(frame.processedImage);
+                settings.napaMode == NapaMode.Upstream
+                        ? aprilTagDetectionPipe.run(frame.processedImage)
+                        : napaDetectionPipe.run(frame.processedImage);
         sumPipeNanosElapsed += tagDetectionPipeResult.nanosElapsed;
 
         List<AprilTagDetection> detections = tagDetectionPipeResult.output;
@@ -246,12 +269,46 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         var fpsResult = calculateFPSPipe.run(null);
         var fps = fpsResult.output;
 
-        return new CVPipelineResult(
-                frame.sequenceID, sumPipeNanosElapsed, fps, targetList, multiTagResult, frame);
+        var gray = frame.processedImage.getMat();
+        List<int[]> rois = new ArrayList<>();
+        for (var detection : usedDetections) {
+            var roi = TagExposureMeter.roiFromCorners(detection.getCorners(), gray.cols(), gray.rows());
+            if (roi != null) {
+                rois.add(roi);
+            }
+        }
+        long now = System.nanoTime();
+        boolean liveTags = !rois.isEmpty();
+        if (liveTags) {
+            lastExposureRois = rois;
+            lastExposureRoiNanos = now;
+        } else if (now - lastExposureRoiNanos > 2_000_000_000L) {
+            lastExposureRois = List.of();
+        }
+        var result =
+                new CVPipelineResult(
+                        frame.sequenceID, sumPipeNanosElapsed, fps, targetList, multiTagResult, frame);
+        result.tagExposure =
+                TagExposureMeter.measure(gray, liveTags ? rois : lastExposureRois, liveTags);
+        return result;
+    }
+
+    static void applyNapaMode(AprilTagPipelineSettings settings) {
+        var mode = settings.napaMode == null ? NapaMode.Track32_16 : settings.napaMode;
+        if (mode == NapaMode.Custom || mode == NapaMode.Upstream) {
+            return;
+        }
+        settings.napaFullMinTagPx = mode.fullMinTagPx;
+        settings.napaCropMinTagPx = mode.cropMinTagPx;
+        settings.napaCropMarginPx = mode.cropMarginPx;
+        settings.napaAcquireEvery = mode.acquireEvery;
+        settings.napaUseCrops = mode.useCrops;
+        settings.napaMaxHamming = mode.maxHamming;
     }
 
     @Override
     public void release() {
+        napaDetectionPipe.release();
         aprilTagDetectionPipe.release();
         singleTagPoseEstimatorPipe.release();
         multiTagPNPPipe.release();

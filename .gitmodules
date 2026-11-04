@@ -1,0 +1,3 @@
+[submodule "thirdparty/napa"]
+	path = thirdparty/napa
+	url = https://github.com/zwatx/NAPA.git

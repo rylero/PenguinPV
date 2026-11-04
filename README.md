@@ -1,8 +1,14 @@
-# PhotonVision
+# PhotonVision (NAPA fork)
+
+This tree is a PhotonVision fork whose AprilTag pipeline uses [NAPA](https://github.com/zwatx/NAPA) in Spectrum's **32 full-frame + 16 tracking-crop** mode ([CD 525801](https://www.chiefdelphi.com/t/introducing-napa-a-faster-apriltag-detector/525801/19)). Every frame is searched at `min_tag_px=32`. Previously seen tags are re-searched at `min_tag_px=16` in padded crops, and a periodic full-frame 16-px sweep lets distant tags enter the tracker.
+
+NAPA mode is selectable on the AprilTag settings tab (`32+16` / full-frame 32 / full-frame 16 Hamming 1 / custom sliders).
+
+NAPA. Copyright (c) 2026 Zachary Wilson. Vendored at `thirdparty/napa` under GPL-3.0-only.
 
 [![Discord](https://img.shields.io/discord/725836368059826228?color=%23738ADB&label=Join%20our%20Discord&logo=discord&logoColor=white)](https://discord.gg/wYxTwym)
 
-PhotonVision is the free, fast, and easy-to-use computer vision solution for the *FIRST* Robotics Competition. You can read an overview of our features [on our website](https://photonvision.org). You can find our comprehensive documentation [here](https://docs.photonvision.org).
+Upstream PhotonVision is the free, fast, and easy-to-use computer vision solution for the *FIRST* Robotics Competition. You can read an overview of our features [on our website](https://photonvision.org). You can find our comprehensive documentation [here](https://docs.photonvision.org).
 
 The latest release of platform-specific jars and images is found [here](https://github.com/PhotonVision/photonvision/releases).
 

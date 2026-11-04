@@ -263,6 +263,18 @@ export const DefaultColoredShapePipelineSettings: ColoredShapePipelineSettings =
   maxCannyThresh: 90
 };
 
+/**
+ * On-wire form of NapaMode.java (the enum is serialized with `ordinal()`).
+ * Upstream is last so existing saved ordinals stay stable.
+ */
+export enum NapaMode {
+  Full32 = 0,
+  Full16Hamming1 = 1,
+  Track32_16 = 2,
+  Custom = 3,
+  Upstream = 4
+}
+
 export interface AprilTagPipelineSettings extends PipelineSettings {
   pipelineType: PipelineType.AprilTag;
   hammingDist: number;
@@ -276,6 +288,15 @@ export interface AprilTagPipelineSettings extends PipelineSettings {
   tagFamily: AprilTagFamily;
   doMultiTarget: boolean;
   doSingleTargetAlways: boolean;
+  napaMode: NapaMode;
+  napaUseCrops: boolean;
+  napaMaxHamming: number;
+  napaFullMinTagPx: number;
+  napaCropMinTagPx: number;
+  napaCropMarginPx: number;
+  napaAcquireEvery: number;
+  tagExposureAssistant: boolean;
+  tagExposureMaxRaw: number;
 }
 export type ConfigurableAprilTagPipelineSettings = Partial<
   Omit<AprilTagPipelineSettings, "pipelineType" | "hammingDist" | "debug">
@@ -299,7 +320,16 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   threads: 4,
   tagFamily: AprilTagFamily.Family36h11,
   doMultiTarget: false,
-  doSingleTargetAlways: false
+  doSingleTargetAlways: false,
+  napaMode: NapaMode.Track32_16,
+  napaUseCrops: true,
+  napaMaxHamming: 3,
+  napaFullMinTagPx: 32,
+  napaCropMinTagPx: 16,
+  napaCropMarginPx: 64,
+  napaAcquireEvery: 8,
+  tagExposureAssistant: false,
+  tagExposureMaxRaw: -1
 };
 
 export interface ArucoPipelineSettings extends PipelineSettings {

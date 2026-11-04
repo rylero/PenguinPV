@@ -46,6 +46,7 @@ import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.util.SerializationUtils;
 import org.photonvision.common.util.file.FileUtils;
+import org.photonvision.vision.apriltag.TagExposureMeter;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.camera.CameraQuirk;
 import org.photonvision.vision.camera.CameraType;
@@ -55,6 +56,7 @@ import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.consumer.FileSaveFrameConsumer;
 import org.photonvision.vision.frame.consumer.MJPGFrameConsumer;
 import org.photonvision.vision.pipeline.AdvancedPipelineSettings;
+import org.photonvision.vision.pipeline.AprilTagPipelineSettings;
 import org.photonvision.vision.pipeline.OutputStreamPipeline;
 import org.photonvision.vision.pipeline.ReflectivePipelineSettings;
 import org.photonvision.vision.pipeline.UICalibrationData;
@@ -107,6 +109,8 @@ public class VisionModule implements AutoCloseable {
     // The most recently computed calibration, kept for inspection from the UI
     private volatile CameraCalibrationCoefficients pendingCalibration = null;
     private volatile Path pendingImageDir = null;
+    private long lastTagExposureApplyMs;
+    private long lastTagExposureSaveMs;
 
     public VisionModule(
             PipelineManager pipelineManager,
@@ -647,13 +651,16 @@ public class VisionModule implements AutoCloseable {
     }
 
     void saveAndBroadcastSelective(WsContext originContext, String propertyName, Object value) {
-        logger.trace("Broadcasting PSC mutation - " + propertyName + ": " + value);
+        saveAndBroadcastSelective(originContext, Map.of(propertyName, value));
+    }
+
+    void saveAndBroadcastSelective(WsContext originContext, Map<String, Object> mutations) {
+        logger.trace("Broadcasting PSC mutation - " + mutations);
         saveModule();
 
         Map<String, Object> map = new HashMap<>();
-        Map<String, Object> subMap = new HashMap<>();
-        subMap.put(propertyName, value);
-        map.put("mutatePipelineSettings", subMap);
+        map.put("mutatePipelineSettings", new HashMap<>(mutations));
+        map.put("cameraUniqueName", uniqueName());
 
         DataChangeService.getInstance()
                 .publishEvent(new OutgoingUIEvent<>("mutatePipeline", map, originContext));
@@ -788,6 +795,7 @@ public class VisionModule implements AutoCloseable {
     }
 
     private void consumeResult(CVPipelineResult result) {
+        applyTagExposureAssistant(result);
         consumePipelineResult(result);
 
         // Pipelines like DriverMode and Calibrate3dPipeline have null output frames
@@ -801,6 +809,82 @@ public class VisionModule implements AutoCloseable {
 
             result.release();
             // In this case we don't bother with a separate streaming thread and we release
+        }
+    }
+
+    private void applyTagExposureAssistant(CVPipelineResult result) {
+        var settings = pipelineManager.getCurrentPipelineSettings();
+        if (!(settings instanceof AprilTagPipelineSettings april) || !april.tagExposureAssistant) {
+            result.appliedExposure = settings != null ? settings.cameraExposureRaw : Double.NaN;
+            result.appliedGain = settings != null ? settings.cameraGain : 0;
+            result.appliedBrightness = settings != null ? settings.cameraBrightness : 50;
+            result.tagExposureKnob = "hold";
+            return;
+        }
+        april.cameraAutoExposure = false;
+        var settables = visionSource.getSettables();
+        double expMin = settables.getMinExposureRaw();
+        double expMaxHw = settables.getMaxExposureRaw();
+        double expMax =
+                april.tagExposureMaxRaw > 0 ? Math.min(april.tagExposureMaxRaw, expMaxHw) : expMaxHw;
+        if (expMax < expMin) {
+            expMax = expMin;
+        }
+        boolean gainEnabled = april.cameraGain >= 0;
+        if (april.cameraExposureRaw > expMax) {
+            april.cameraExposureRaw = expMax;
+            settables.setExposureRaw(april.cameraExposureRaw);
+        }
+        result.appliedExposure = april.cameraExposureRaw;
+        result.appliedGain = april.cameraGain;
+        result.appliedBrightness = april.cameraBrightness;
+        result.tagExposureKnob = "hold";
+        var next =
+                TagExposureMeter.nextControls(
+                        result.tagExposure,
+                        new TagExposureMeter.Limits(
+                                april.cameraExposureRaw,
+                                expMin,
+                                expMax,
+                                gainEnabled ? april.cameraGain : 0,
+                                0,
+                                100,
+                                gainEnabled,
+                                april.cameraBrightness,
+                                0,
+                                100));
+        if (next.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastTagExposureApplyMs < 250) {
+            return;
+        }
+        lastTagExposureApplyMs = now;
+        var controls = next.get();
+        april.cameraExposureRaw = controls.exposure();
+        april.cameraBrightness = controls.brightness();
+        if (gainEnabled) {
+            april.cameraGain = controls.gain();
+        }
+        settables.setExposureRaw(april.cameraExposureRaw);
+        settables.setBrightness(april.cameraBrightness);
+        if (gainEnabled) {
+            settables.setGain(april.cameraGain);
+        }
+        result.appliedExposure = april.cameraExposureRaw;
+        result.appliedGain = april.cameraGain;
+        result.appliedBrightness = april.cameraBrightness;
+        result.tagExposureKnob = controls.knob();
+        if (now - lastTagExposureSaveMs > 2000) {
+            lastTagExposureSaveMs = now;
+            Map<String, Object> mutations = new HashMap<>();
+            mutations.put("cameraExposureRaw", april.cameraExposureRaw);
+            mutations.put("cameraBrightness", april.cameraBrightness);
+            if (gainEnabled) {
+                mutations.put("cameraGain", april.cameraGain);
+            }
+            saveAndBroadcastSelective(null, mutations);
         }
     }
 

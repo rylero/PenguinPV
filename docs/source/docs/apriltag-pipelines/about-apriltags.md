@@ -5,6 +5,8 @@
 :scale: 20 %
 ```
 
+This PhotonVision build detects AprilTags with [NAPA](https://github.com/zwatx/NAPA). The AprilTag tab has a **NAPA mode** dropdown (32 full-frame + 16 tracking crops, full-frame 32, full-frame 16 Hamming 1, or custom sliders). Decimate / blur / thread count from the old AprilTag 3 detector are unused.
+
 AprilTags are a common type of visual fiducial marker. Visual fiducial markers are artificial landmarks added to a scene to allow "localization" (finding your current position) via images. In simpler terms, tags mark known points of reference that you can use to find your current location. They are similar to QR codes in which they encode information, however, they hold only a single number. By placing AprilTags in known locations around the field and detecting them using PhotonVision, you can easily get full field localization / pose estimation. Alternatively, you can use AprilTags the same way you used retroreflective tape, simply using them to turn to goal without any pose estimation.
 
 A more technical explanation can be found in the [WPILib documentation](https://docs.wpilib.org/en/latest/docs/software/vision-processing/apriltag/apriltag-intro.html).

@@ -18,20 +18,47 @@
 package org.photonvision.vision.pipeline;
 
 import org.photonvision.vision.apriltag.AprilTagFamily;
+import org.photonvision.vision.apriltag.NapaMode;
 import org.photonvision.vision.target.TargetModel;
 
 public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
     public AprilTagFamily tagFamily = AprilTagFamily.kTag36h11;
     public int decimate = 1;
     public double blur = 0;
-    public int threads = 4; // Multiple threads seems to be better performance on most platforms
+    public int threads = 4; // unused by NAPA; kept so old configs still deserialize
     public boolean debug = false;
-    public boolean refineEdges = true;
+    public boolean refineEdges = true; // unused by NAPA; kept so old configs still deserialize
     public int numIterations = 40;
     public int hammingDist = 0;
     public int decisionMargin = 35;
     public boolean doMultiTarget = false;
     public boolean doSingleTargetAlways = false;
+
+    /** Spectrum CD 525801 presets, custom NAPA sliders, or {@link NapaMode#Upstream} AprilTag 3. */
+    public NapaMode napaMode = NapaMode.Track32_16;
+
+    public boolean napaUseCrops = true;
+    public int napaMaxHamming = 3;
+
+    /** Full-frame NAPA search. 32 is the NAPA default and Spectrum's fast pass. */
+    public int napaFullMinTagPx = 32;
+
+    /** Tracking-crop / acquire-sweep NAPA search. 16 is Spectrum's distant-tag pass. */
+    public int napaCropMinTagPx = 16;
+
+    public int napaCropMarginPx = 64;
+
+    /** Full-frame 16-px acquire sweep period, so tags smaller than 32 px can enter the tracker. */
+    public int napaAcquireEvery = 8;
+
+    /** Meter tag pixels and nudge manual exposure. Off by default. */
+    public boolean tagExposureAssistant = false;
+
+    /**
+     * Assistant will not raise exposure above this raw value. {@code <= 0} means the camera's
+     * hardware max. Once at this cap, leftover correction goes to gain, then brightness.
+     */
+    public double tagExposureMaxRaw = -1;
 
     // 3d settings
 
@@ -61,6 +88,16 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         result = prime * result + decisionMargin;
         result = prime * result + (doMultiTarget ? 1231 : 1237);
         result = prime * result + (doSingleTargetAlways ? 1231 : 1237);
+        result = prime * result + ((napaMode == null) ? 0 : napaMode.hashCode());
+        result = prime * result + (napaUseCrops ? 1231 : 1237);
+        result = prime * result + napaMaxHamming;
+        result = prime * result + napaFullMinTagPx;
+        result = prime * result + napaCropMinTagPx;
+        result = prime * result + napaCropMarginPx;
+        result = prime * result + napaAcquireEvery;
+        result = prime * result + (tagExposureAssistant ? 1231 : 1237);
+        temp = Double.doubleToLongBits(tagExposureMaxRaw);
+        result = prime * result + (int) (temp ^ (temp >>> 32));
         return result;
     }
 
@@ -81,6 +118,16 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         if (decisionMargin != other.decisionMargin) return false;
         if (doMultiTarget != other.doMultiTarget) return false;
         if (doSingleTargetAlways != other.doSingleTargetAlways) return false;
+        if (napaMode != other.napaMode) return false;
+        if (napaUseCrops != other.napaUseCrops) return false;
+        if (napaMaxHamming != other.napaMaxHamming) return false;
+        if (napaFullMinTagPx != other.napaFullMinTagPx) return false;
+        if (napaCropMinTagPx != other.napaCropMinTagPx) return false;
+        if (napaCropMarginPx != other.napaCropMarginPx) return false;
+        if (napaAcquireEvery != other.napaAcquireEvery) return false;
+        if (tagExposureAssistant != other.tagExposureAssistant) return false;
+        if (Double.doubleToLongBits(tagExposureMaxRaw)
+                != Double.doubleToLongBits(other.tagExposureMaxRaw)) return false;
         return true;
     }
 }

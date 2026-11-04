@@ -5,7 +5,8 @@ import { createVuetify } from "vuetify";
 
 const CommonColors = {
   photonBlue: "#006492",
-  photonYellow: "#FFD843",
+  photonYellow: "#ffef00",
+  teamWhite: "#ffffff",
   lightBlue: "#39A4D5",
   darkGray: "#151515",
   gray: "#1c232c",
@@ -19,15 +20,15 @@ export const DarkTheme: ThemeDefinition = {
     sidebar: CommonColors.darkGray,
 
     surface: CommonColors.gray,
-    primary: CommonColors.lightBlue,
-    secondary: CommonColors.photonYellow,
-    accent: CommonColors.photonBlue,
+    primary: CommonColors.photonYellow,
+    secondary: CommonColors.teamWhite,
+    accent: CommonColors.photonYellow,
 
-    toggle: CommonColors.photonBlue,
+    toggle: CommonColors.photonYellow,
     logsBackground: CommonColors.darkGray,
 
     buttonActive: CommonColors.photonYellow,
-    buttonPassive: CommonColors.lightBlue,
+    buttonPassive: CommonColors.teamWhite,
 
     "surface-variant": "#485b70",
     "on-surface-variant": "#f0f0f0",
@@ -47,14 +48,14 @@ export const LightTheme: ThemeDefinition = {
 
     surface: CommonColors.photonBlue,
     primary: CommonColors.photonYellow,
-    secondary: CommonColors.lightBlue,
+    secondary: CommonColors.teamWhite,
     accent: CommonColors.photonYellow,
 
-    toggle: CommonColors.lightBlue,
+    toggle: CommonColors.photonYellow,
     logsBackground: CommonColors.lightGray,
 
     buttonActive: CommonColors.photonYellow,
-    buttonPassive: CommonColors.lightBlue,
+    buttonPassive: CommonColors.teamWhite,
 
     "surface-variant": "#8f8f8fff",
 

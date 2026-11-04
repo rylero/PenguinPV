@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { PipelineType, type AprilTagPipelineSettings, AprilTagFamily } from "@/types/PipelineTypes";
+import {
+  PipelineType,
+  type AprilTagPipelineSettings,
+  AprilTagFamily,
+  NapaMode
+} from "@/types/PipelineTypes";
 import PvSelect from "@/components/common/pv-select.vue";
 import PvSlider from "@/components/common/pv-slider.vue";
 import PvSwitch from "@/components/common/pv-switch.vue";
@@ -17,6 +22,44 @@ const { mdAndDown } = useDisplay();
 const interactiveCols = computed(() =>
   mdAndDown.value && (!useStateStore().sidebarFolded || useCameraSettingsStore().isDriverMode) ? 8 : 7
 );
+
+const napaPresets: Record<
+  Exclude<NapaMode, NapaMode.Custom | NapaMode.Upstream>,
+  Partial<AprilTagPipelineSettings>
+> = {
+  [NapaMode.Full32]: {
+    napaFullMinTagPx: 32,
+    napaCropMinTagPx: 32,
+    napaCropMarginPx: 64,
+    napaAcquireEvery: 2147483647,
+    napaUseCrops: false,
+    napaMaxHamming: 3
+  },
+  [NapaMode.Full16Hamming1]: {
+    napaFullMinTagPx: 16,
+    napaCropMinTagPx: 16,
+    napaCropMarginPx: 64,
+    napaAcquireEvery: 2147483647,
+    napaUseCrops: false,
+    napaMaxHamming: 1
+  },
+  [NapaMode.Track32_16]: {
+    napaFullMinTagPx: 32,
+    napaCropMinTagPx: 16,
+    napaCropMarginPx: 64,
+    napaAcquireEvery: 8,
+    napaUseCrops: true,
+    napaMaxHamming: 3
+  }
+};
+
+const applyNapaMode = (mode: NapaMode) => {
+  const preset =
+    mode === NapaMode.Custom || mode === NapaMode.Upstream
+      ? { napaMode: mode }
+      : { napaMode: mode, ...napaPresets[mode] };
+  useCameraSettingsStore().changeCurrentPipelineSetting(preset, false);
+};
 </script>
 
 <template>
@@ -31,34 +74,125 @@ const interactiveCols = computed(() =>
       :select-cols="interactiveCols"
       @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ tagFamily: value }, false)"
     />
-    <pv-slider
-      v-model="currentPipelineSettings.decimate"
-      :slider-cols="interactiveCols"
-      label="Decimate"
-      tooltip="Increases FPS at the expense of range by reducing image resolution initially"
-      :min="1"
-      :max="8"
-      @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ decimate: value }, false)"
+    <pv-select
+      v-model="currentPipelineSettings.napaMode"
+      label="Detector mode"
+      tooltip="NAPA presets from Spectrum CD 525801, or the stock PhotonVision AprilTag 3 detector."
+      :items="[
+        { value: NapaMode.Track32_16, name: '32 full frame + 16 tracking crops' },
+        { value: NapaMode.Full32, name: 'Full-frame 32 (fast default)' },
+        { value: NapaMode.Full16Hamming1, name: 'Full-frame 16, Hamming 1 (max range)' },
+        { value: NapaMode.Custom, name: 'Custom NAPA' },
+        { value: NapaMode.Upstream, name: 'AprilTag 3 (stock PhotonVision)' }
+      ]"
+      :select-cols="interactiveCols"
+      @update:modelValue="applyNapaMode"
     />
-    <pv-slider
-      v-model="currentPipelineSettings.blur"
-      :slider-cols="interactiveCols"
-      label="Blur"
-      tooltip="Gaussian blur added to the image, high FPS cost for slightly decreased noise"
-      :min="0"
-      :max="5"
-      :step="0.1"
-      @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ blur: value }, false)"
-    />
-    <pv-slider
-      v-model="currentPipelineSettings.threads"
-      :slider-cols="interactiveCols"
-      label="Threads"
-      tooltip="Number of threads spawned by the AprilTag detector"
-      :min="1"
-      :max="8"
-      @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ threads: value }, false)"
-    />
+    <template v-if="currentPipelineSettings.napaMode === NapaMode.Upstream">
+      <pv-slider
+        v-model="currentPipelineSettings.decimate"
+        :slider-cols="interactiveCols"
+        label="Decimate"
+        tooltip="Increases FPS at the expense of range by reducing image resolution initially"
+        :min="1"
+        :max="8"
+        @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ decimate: value }, false)"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.blur"
+        :slider-cols="interactiveCols"
+        label="Blur"
+        tooltip="Gaussian blur added to the image, high FPS cost for slightly decreased noise"
+        :min="0"
+        :max="5"
+        :step="0.1"
+        @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ blur: value }, false)"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.threads"
+        :slider-cols="interactiveCols"
+        label="Threads"
+        tooltip="Number of threads spawned by the AprilTag detector"
+        :min="1"
+        :max="8"
+        @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ threads: value }, false)"
+      />
+      <pv-switch
+        v-model="currentPipelineSettings.refineEdges"
+        :switch-cols="interactiveCols"
+        label="Refine Edges"
+        tooltip="Further refines the AprilTag corner position initial estimate, suggested left on"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ refineEdges: value }, false)
+        "
+      />
+    </template>
+    <template v-if="currentPipelineSettings.napaMode === NapaMode.Custom">
+      <pv-slider
+        v-model="currentPipelineSettings.napaFullMinTagPx"
+        :slider-cols="interactiveCols"
+        label="NAPA full-frame min tag (px)"
+        tooltip="Every frame is searched at this size. 32 is the fast Spectrum pass."
+        :min="8"
+        :max="64"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaFullMinTagPx: value }, false)
+        "
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaCropMinTagPx"
+        :slider-cols="interactiveCols"
+        label="NAPA crop / acquire min tag (px)"
+        tooltip="Used in tracking crops and the periodic full-frame acquire sweep. 16 finds distant tags."
+        :min="8"
+        :max="32"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaCropMinTagPx: value }, false)
+        "
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaCropMarginPx"
+        :slider-cols="interactiveCols"
+        label="Tracking crop margin (px)"
+        tooltip="Padding around last-seen tag corners before the 16-px crop search"
+        :min="16"
+        :max="160"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaCropMarginPx: value }, false)
+        "
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaAcquireEvery"
+        :slider-cols="interactiveCols"
+        label="Full-frame acquire every N frames"
+        tooltip="Periodic full-frame crop-min sweep so tags smaller than the full-frame minimum can enter the tracker"
+        :min="1"
+        :max="30"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaAcquireEvery: value }, false)
+        "
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaMaxHamming"
+        :slider-cols="interactiveCols"
+        label="NAPA max Hamming"
+        tooltip="Bits NAPA may correct while decoding. Separate from the Hamming Dist filter below."
+        :min="0"
+        :max="3"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaMaxHamming: value }, false)
+        "
+      />
+      <pv-switch
+        v-model="currentPipelineSettings.napaUseCrops"
+        :switch-cols="interactiveCols"
+        label="Tracking crops"
+        tooltip="Re-search last-seen tags at the crop min-tag size"
+        @update:modelValue="
+          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaUseCrops: value }, false)
+        "
+      />
+    </template>
     <pv-slider
       v-model="currentPipelineSettings.decisionMargin"
       :slider-cols="interactiveCols"
@@ -79,15 +213,6 @@ const interactiveCols = computed(() =>
       :max="500"
       @update:modelValue="
         (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ numIterations: value }, false)
-      "
-    />
-    <pv-switch
-      v-model="currentPipelineSettings.refineEdges"
-      :switch-cols="interactiveCols"
-      label="Refine Edges"
-      tooltip="Further refines the AprilTag corner position initial estimate, suggested left on"
-      @update:modelValue="
-        (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ refineEdges: value }, false)
       "
     />
   </div>

@@ -8,6 +8,7 @@ import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
 import { useStateStore } from "@/stores/StateStore";
 import { getResolutionString } from "@/lib/PhotonUtils";
 import { PVUsbCamera } from "@/types/SettingTypes";
+import { PipelineType, type AprilTagPipelineSettings } from "@/types/PipelineTypes";
 import { useDisplay } from "vuetify";
 
 // Due to something with libcamera or something else IDK much about, the 90° rotations need to be disabled if the libcamera drivers are being used.
@@ -76,22 +77,116 @@ const { mdAndDown } = useDisplay();
 const interactiveCols = computed(() =>
   mdAndDown.value && (!useStateStore().sidebarFolded || useCameraSettingsStore().isDriverMode) ? 8 : 7
 );
+
+const isAprilTag = computed(
+  () => useCameraSettingsStore().currentPipelineSettings.pipelineType === PipelineType.AprilTag
+);
+const aprilSettings = computed(
+  () => useCameraSettingsStore().currentPipelineSettings as AprilTagPipelineSettings
+);
+const tagExposure = computed(() => useStateStore().currentPipelineResults?.tagExposure);
+const exposureLocked = computed(
+  () =>
+    useCameraSettingsStore().currentCameraSettings.pipelineSettings.cameraAutoExposure ||
+    (isAprilTag.value && aprilSettings.value.tagExposureAssistant)
+);
+
+const setTagExposureAssistant = (on: boolean) => {
+  useCameraSettingsStore().changeCurrentPipelineSetting(
+    { tagExposureAssistant: on, cameraAutoExposure: on ? false : aprilSettings.value.cameraAutoExposure },
+    false
+  );
+};
+const setAutoExposure = (on: boolean) => {
+  useCameraSettingsStore().changeCurrentPipelineSetting(
+    { cameraAutoExposure: on, ...(on && isAprilTag.value ? { tagExposureAssistant: false } : {}) },
+    false
+  );
+};
+
+const tagExposureMaxRaw = computed({
+  get: () => {
+    const stored = aprilSettings.value.tagExposureMaxRaw;
+    const hwMax = useCameraSettingsStore().maxExposureRaw;
+    if (stored == null || stored <= 0) {
+      return hwMax;
+    }
+    return Math.min(stored, hwMax);
+  },
+  set: (value: number) => {
+    useCameraSettingsStore().changeCurrentPipelineSetting({ tagExposureMaxRaw: value }, false);
+  }
+});
+
+const tagExposureLabel = computed(() => {
+  const reading = tagExposure.value;
+  if (!reading?.hasSamples) {
+    return "No tag pixels yet — point the camera at a tag";
+  }
+  const mean = Math.round(reading.mean);
+  const hot = Math.round(reading.pctHigh * 100);
+  const source = reading.usedLiveTags ? `${reading.sampleCount.toLocaleString()} tag px` : "last tag region";
+  const knob = reading.knob ?? "hold";
+  const knobLabel =
+    knob === "gain" ? "gain" : knob === "brightness" ? "brightness" : knob === "exposure" ? "exposure" : "";
+  if (reading.pctHigh > 0.08) {
+    return `${source} · mean ${mean} · ${hot}% clipped — lowering ${knobLabel || "gain / brightness / exposure"}`;
+  }
+  if (reading.mean < 90) {
+    return `${source} · mean ${mean} — tags look muddy, raising ${knobLabel || "exposure / gain / brightness"}`;
+  }
+  if (reading.mean > 135) {
+    return `${source} · mean ${mean} — tags look hot, lowering ${knobLabel || "gain / brightness / exposure"}`;
+  }
+  return `${source} · mean ${mean} · ${hot}% hot — holding`;
+});
 </script>
 
 <template>
   <div>
     <pv-switch
+      v-if="isAprilTag"
+      v-model="aprilSettings.tagExposureAssistant"
+      label="Tag exposure assistant"
+      :switch-cols="interactiveCols"
+      tooltip="Meters AprilTag pixels and nudges exposure, then gain, then brightness. Set a max exposure to keep the shutter short."
+      @update:modelValue="setTagExposureAssistant"
+    />
+    <div v-if="isAprilTag && aprilSettings.tagExposureAssistant" class="mb-3">
+      <v-progress-linear
+        :model-value="tagExposure?.hasSamples ? (tagExposure.mean / 255) * 100 : 0"
+        :color="
+          !tagExposure?.hasSamples
+            ? 'buttonPassive'
+            : tagExposure.pctHigh > 0.08 || tagExposure.mean > 135 || tagExposure.mean < 90
+              ? 'error'
+              : 'success'
+        "
+        height="10"
+        rounded
+      />
+      <p class="text-caption mt-1 mb-0">{{ tagExposureLabel }}</p>
+    </div>
+    <pv-slider
+      v-if="isAprilTag && aprilSettings.tagExposureAssistant"
+      v-model="tagExposureMaxRaw"
+      label="Max exposure"
+      tooltip="Assistant will not open the shutter longer than this. Extra correction uses camera gain, then brightness."
+      :min="useCameraSettingsStore().minExposureRaw"
+      :max="useCameraSettingsStore().maxExposureRaw"
+      :slider-cols="interactiveCols"
+      :step="1"
+    />
+    <pv-switch
       v-model="useCameraSettingsStore().currentPipelineSettings.cameraAutoExposure"
       label="Auto Exposure"
       :switch-cols="interactiveCols"
       tooltip="Enables or Disables camera automatic adjustment for current lighting conditions"
-      @update:modelValue="
-        (args) => useCameraSettingsStore().changeCurrentPipelineSetting({ cameraAutoExposure: args }, false)
-      "
+      @update:modelValue="setAutoExposure"
     />
     <pv-slider
       v-model="useCameraSettingsStore().currentPipelineSettings.cameraExposureRaw"
-      :disabled="useCameraSettingsStore().currentCameraSettings.pipelineSettings.cameraAutoExposure"
+      :disabled="exposureLocked"
       label="Exposure"
       tooltip="Directly controls how long the camera shutter remains open. Units are dependant on the underlying driver."
       :min="useCameraSettingsStore().minExposureRaw"
@@ -104,6 +199,7 @@ const interactiveCols = computed(() =>
     />
     <pv-slider
       v-model="useCameraSettingsStore().currentPipelineSettings.cameraBrightness"
+      :disabled="exposureLocked"
       label="Brightness"
       :min="0"
       :max="100"
@@ -115,6 +211,7 @@ const interactiveCols = computed(() =>
     <pv-slider
       v-if="useCameraSettingsStore().currentPipelineSettings.cameraGain >= 0"
       v-model="useCameraSettingsStore().currentPipelineSettings.cameraGain"
+      :disabled="exposureLocked"
       label="Camera Gain"
       tooltip="Controls camera gain, similar to brightness"
       :min="0"

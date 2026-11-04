@@ -1,0 +1,12 @@
+NAPA (https://github.com/zwatx/NAPA)
+Copyright (c) 2026 Zachary Wilson
+
+Vendored as a git submodule at thirdparty/napa.
+
+NAPA is dual-licensed. This PhotonVision fork uses it under GPL-3.0-only,
+the same license as PhotonVision. See thirdparty/napa/LICENSE and
+thirdparty/napa/NOTICE.
+
+Additional term under section 7(b) of the GPL: copies, forks, and works
+based on NAPA must keep this notice and credit Zachary Wilson as NAPA's
+author in their Appropriate Legal Notices.
