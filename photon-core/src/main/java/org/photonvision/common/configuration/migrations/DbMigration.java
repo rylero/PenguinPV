@@ -500,10 +500,23 @@ public class DbMigration {
                                             + uniqueName);
                         } else if ("AprilTagPipelineSettings".equals(type)
                                 && !pipeline.containsKey("algorithm")) {
-                            pipeline.add("algorithm", "Umich");
+                            // PenguinPV: pre-FiducialAlgorithm NAPA builds chose the detector
+                            // with napaMode, where Upstream meant the UMich detector.
+                            String algorithm = "Umich";
+                            if (pipeline.containsKey("napaMode")) {
+                                String napaMode = pipeline.get("napaMode").text();
+                                if ("Upstream".equals(napaMode)) {
+                                    pipeline.add("napaMode", "Track32_16");
+                                } else {
+                                    algorithm = "Napa";
+                                }
+                            }
+                            pipeline.add("algorithm", algorithm);
                             modified = true;
                             logger.debug(
-                                    "Set UMich algorithm on extant AprilTag pipeline for camera "
+                                    "Set "
+                                            + algorithm
+                                            + " algorithm on extant AprilTag pipeline for camera "
                                             + uniqueName);
                         }
                     }

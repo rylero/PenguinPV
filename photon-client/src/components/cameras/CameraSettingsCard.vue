@@ -3,7 +3,7 @@ import IconContentSave from "~icons/mdi/content-save";
 import IconTrashCanOutline from "~icons/mdi/trash-can-outline";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
 import { useStateStore } from "@/stores/StateStore";
-import { computed, ref, watchEffect } from "vue";
+import { computed, ref, watch, watchEffect } from "vue";
 import { PlaceholderCameraSettings, type CameraSettingsChangeRequest, ValidQuirks } from "@/types/SettingTypes";
 import { axiosPost } from "@/lib/PhotonUtils";
 import { WebsocketPipelineType } from "@/types/WebsocketDataTypes";
@@ -131,6 +131,46 @@ const wrappedCameras = computed<SelectItem<string>[]>(() =>
     value: cameraUniqueName
   }))
 );
+
+const kitName = ref(useCameraSettingsStore().currentCameraSettings.kitName || "");
+watch(
+  () => useCameraSettingsStore().currentCameraSettings.kitName,
+  (value) => {
+    kitName.value = value || "";
+  }
+);
+
+const kitNameValid = (value: string | number | null): string | boolean => {
+  const name = String(value ?? "");
+  if (!name.trim()) return "Give this physical camera a name so backups can reload its calibration";
+  if (!/^[A-Za-z0-9._-]+$/.test(name.trim())) return "Use letters, numbers, dots, underscores, or hyphens";
+  return true;
+};
+
+const saveKitName = (name: string) => {
+  useCameraSettingsStore()
+    .changeCameraKitName(name.trim())
+    .then((response) => {
+      useStateStore().showSnackbarMessage({ color: "success", message: response.data.text || response.data });
+    })
+    .catch((error) => {
+      kitName.value = useCameraSettingsStore().currentCameraSettings.kitName || "";
+      if (error.response) {
+        useStateStore().showSnackbarMessage({
+          color: "error",
+          message: error.response.data.text || error.response.data
+        });
+      } else {
+        useStateStore().showSnackbarMessage({
+          color: "error",
+          message: "Failed to save physical camera name"
+        });
+      }
+    });
+};
+
+const kitSerial = computed(() => useCameraSettingsStore().currentCameraSettings.kitSerial || "");
+const kitCalCount = computed(() => useCameraSettingsStore().currentCameraSettings.kitCalCount || 0);
 </script>
 
 <template>
@@ -154,6 +194,23 @@ const wrappedCameras = computed<SelectItem<string>[]>(() =>
         :disabled="useCameraSettingsStore().currentCameraSettings.fov.managedByVendor"
         :label-cols="4"
       />
+      <pv-input
+        v-model="kitName"
+        label="Physical camera name"
+        tooltip="Name for this USB camera itself, not the PhotonVision nickname. Calibration is saved under this name and reloaded when the same Arducam serial reconnects — including a spare on another port. Press Enter to save."
+        placeholder="front-backup"
+        :rules="[kitNameValid]"
+        :input-cols="8"
+        @onEnter="saveKitName"
+      />
+      <p class="mb-2 text-xs opacity-80">
+        <span v-if="kitSerial">USB serial {{ kitSerial }}</span>
+        <span v-else
+          >No USB serial yet — set this name, then program the same string with Arducam's Serial Number Tool so a swap
+          is automatic.</span
+        >
+        <span v-if="kitCalCount"> · {{ kitCalCount }} saved calibration{{ kitCalCount === 1 ? "" : "s" }}</span>
+      </p>
       <pv-select
         v-show="currentCameraIsArducam"
         v-model="arducamSelectWrapper"

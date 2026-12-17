@@ -46,7 +46,9 @@ import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.util.SerializationUtils;
 import org.photonvision.common.util.file.FileUtils;
+import org.photonvision.vision.apriltag.TagExposureMeter;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
+import org.photonvision.vision.calibration.CameraMountCalibrator;
 import org.photonvision.vision.camera.CameraQuirk;
 import org.photonvision.vision.camera.CameraType;
 import org.photonvision.vision.camera.QuirkyCamera;
@@ -55,12 +57,14 @@ import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.consumer.FileSaveFrameConsumer;
 import org.photonvision.vision.frame.consumer.MJPGFrameConsumer;
 import org.photonvision.vision.pipeline.AdvancedPipelineSettings;
+import org.photonvision.vision.pipeline.AprilTagPipelineSettings;
 import org.photonvision.vision.pipeline.OutputStreamPipeline;
 import org.photonvision.vision.pipeline.ReflectivePipelineSettings;
 import org.photonvision.vision.pipeline.UICalibrationData;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 import org.photonvision.vision.target.TargetModel;
 import org.photonvision.vision.target.TrackedTarget;
+import org.wpilib.networktables.NetworkTablesJNI;
 import org.wpilib.vision.camera.CameraServerJNI;
 import org.wpilib.vision.camera.VideoException;
 
@@ -88,6 +92,10 @@ public class VisionModule implements AutoCloseable {
     protected final QuirkyCamera cameraQuirks;
 
     protected TrackedTarget lastPipelineResultBestTarget;
+    private final CameraMountCalibrator mountCalibrator = new CameraMountCalibrator();
+    private final Object mountObsLock = new Object();
+    private List<CameraMountCalibrator.TagObservation> lastTagObservations = List.of();
+    private long lastTagSeq = 0;
 
     private int inputStreamPort = -1;
     private int outputStreamPort = -1;
@@ -106,6 +114,8 @@ public class VisionModule implements AutoCloseable {
     // The most recently computed calibration, kept for inspection from the UI
     private volatile CameraCalibrationCoefficients pendingCalibration = null;
     private volatile Path pendingImageDir = null;
+    private long lastTagExposureApplyMs;
+    private long lastTagExposureSaveMs;
 
     public VisionModule(
             PipelineManager pipelineManager,
@@ -178,9 +188,11 @@ public class VisionModule implements AutoCloseable {
         resultConsumers.add(uiDataConsumer);
         resultConsumers.add(statusLEDsConsumer);
         resultConsumers.add(
-                (result) ->
-                        lastPipelineResultBestTarget =
-                                result.hasTargets() ? result.targets.get(0) : null);
+                (result) -> {
+                    lastPipelineResultBestTarget =
+                            result.hasTargets() ? result.targets.get(0) : null;
+                    rememberTagObservations(result);
+                });
         resultConsumers.addAll(extraConsumers);
 
         // Sync VisionModule state with the first pipeline index
@@ -259,6 +271,8 @@ public class VisionModule implements AutoCloseable {
     }
 
     private class StreamRunnable extends Thread {
+        private static final long STREAM_PERIOD_NS = 1_000_000_000L / 15;
+
         private final OutputStreamPipeline outputStreamPipeline;
 
         private final Object frameLock = new Object();
@@ -267,6 +281,7 @@ public class VisionModule implements AutoCloseable {
         private List<TrackedTarget> targets = new ArrayList<>();
 
         private boolean shouldRun = false;
+        private long lastStreamNs = 0;
 
         public StreamRunnable(OutputStreamPipeline outputStreamPipeline) {
             this.outputStreamPipeline = outputStreamPipeline;
@@ -312,9 +327,12 @@ public class VisionModule implements AutoCloseable {
                 }
                 if (shouldRun) {
                     try {
-                        CVPipelineResult osr =
-                                outputStreamPipeline.process(m_frame, settings, targets);
-                        consumeResults(m_frame, targets);
+                        long now = NetworkTablesJNI.now();
+                        if (now - lastStreamNs >= STREAM_PERIOD_NS) {
+                            lastStreamNs = now;
+                            outputStreamPipeline.process(m_frame, settings, targets);
+                            consumeResults(m_frame, targets);
+                        }
                     } catch (Exception e) {
                         // Never die
                         logger.error("Exception while running stream runnable!", e);
@@ -498,6 +516,8 @@ public class VisionModule implements AutoCloseable {
             logger.debug("Saving calibration...");
             movePendingSnapshotImages(ret, imageDir);
             visionSource.getSettables().addCalibration(ret);
+            org.photonvision.common.configuration.CameraKitStore.getInstance()
+                    .remember(visionSource.getCameraConfiguration());
         } else {
             logger.error("Calibration failed...");
             // We only want to release the pending calibration when compute fails
@@ -666,13 +686,17 @@ public class VisionModule implements AutoCloseable {
     }
 
     void saveAndBroadcastSelective(WsContext originContext, String propertyName, Object value) {
-        logger.trace("Broadcasting PSC mutation - " + propertyName + ": " + value);
+        Map<String, Object> mutation = new HashMap<>();
+        mutation.put(propertyName, value);
+        saveAndBroadcastSelective(originContext, mutation);
+    }
+
+    void saveAndBroadcastSelective(WsContext originContext, Map<String, Object> mutations) {
+        logger.trace("Broadcasting PSC mutation - " + mutations);
         saveModule();
 
         Map<String, Object> map = new HashMap<>();
-        Map<String, Object> subMap = new HashMap<>();
-        subMap.put(propertyName, value);
-        map.put("mutatePipelineSettings", subMap);
+        map.put("mutatePipelineSettings", new HashMap<>(mutations));
         map.put("cameraUniqueName", uniqueName());
 
         DataChangeService.getInstance()
@@ -689,6 +713,126 @@ public class VisionModule implements AutoCloseable {
         saveAndBroadcastAll();
     }
 
+    public void setKitName(String kitName) {
+        var config = visionSource.getCameraConfiguration();
+        org.photonvision.common.configuration.CameraKitStore.getInstance()
+                .setKitName(config, kitName);
+        saveAndBroadcastAll();
+    }
+
+    public static boolean isLightingPresetProperty(String propName) {
+        return propName != null
+                && (propName.equals("cameraAutoExposure")
+                        || propName.equals("cameraExposureRaw")
+                        || propName.equals("cameraBrightness")
+                        || propName.equals("cameraGain")
+                        || propName.equals("cameraRedGain")
+                        || propName.equals("cameraBlueGain")
+                        || propName.equals("cameraAutoWhiteBalance")
+                        || propName.equals("cameraWhiteBalanceTemp")
+                        || propName.equals("tagExposureAssistant")
+                        || propName.equals("tagExposureMaxRaw"));
+    }
+
+    public void addLightingPreset(String name) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        var config = getOrCreateLightingPresets();
+        var preset = snapshotLightingPreset(name.trim());
+        config.lightingPresets.removeIf(it -> it.name.equalsIgnoreCase(preset.name));
+        config.lightingPresets.add(preset);
+        config.selectedLightingPreset = preset.name;
+        saveAndBroadcastAll();
+    }
+
+    public void selectLightingPreset(String name) {
+        var config = getOrCreateLightingPresets();
+        if (name == null || name.isBlank()) {
+            config.selectedLightingPreset = "";
+            saveAndBroadcastAll();
+            return;
+        }
+        var match =
+                config.lightingPresets.stream()
+                        .filter(it -> it.name.equalsIgnoreCase(name.trim()))
+                        .findFirst();
+        if (match.isEmpty()) {
+            return;
+        }
+        config.selectedLightingPreset = match.get().name;
+        applyLightingPreset(match.get());
+        setPipeline(pipelineManager.getRequestedIndex());
+        saveAndBroadcastAll();
+    }
+
+    public void saveSelectedLightingPreset() {
+        var config = getOrCreateLightingPresets();
+        if (config.selectedLightingPreset == null || config.selectedLightingPreset.isBlank()) {
+            return;
+        }
+        var preset = snapshotLightingPreset(config.selectedLightingPreset);
+        config.lightingPresets.replaceAll(
+                it -> it.name.equalsIgnoreCase(preset.name) ? preset : it);
+        if (config.lightingPresets.stream()
+                .noneMatch(it -> it.name.equalsIgnoreCase(preset.name))) {
+            config.lightingPresets.add(preset);
+        }
+    }
+
+    private CameraConfiguration getOrCreateLightingPresets() {
+        var config = visionSource.getCameraConfiguration();
+        if (config.lightingPresets == null) {
+            config.lightingPresets = new ArrayList<>();
+        }
+        if (config.selectedLightingPreset == null) {
+            config.selectedLightingPreset = "";
+        }
+        return config;
+    }
+
+    private org.photonvision.common.configuration.LightingPreset snapshotLightingPreset(
+            String name) {
+        var settings = pipelineManager.getCurrentPipelineSettings();
+        var preset = new org.photonvision.common.configuration.LightingPreset();
+        preset.name = name;
+        if (settings == null) {
+            return preset;
+        }
+        preset.cameraAutoExposure = settings.cameraAutoExposure;
+        preset.cameraExposureRaw = settings.cameraExposureRaw;
+        preset.cameraBrightness = settings.cameraBrightness;
+        preset.cameraGain = settings.cameraGain;
+        preset.cameraRedGain = settings.cameraRedGain;
+        preset.cameraBlueGain = settings.cameraBlueGain;
+        preset.cameraAutoWhiteBalance = settings.cameraAutoWhiteBalance;
+        preset.cameraWhiteBalanceTemp = settings.cameraWhiteBalanceTemp;
+        if (settings instanceof AprilTagPipelineSettings april) {
+            preset.tagExposureAssistant = april.tagExposureAssistant;
+            preset.tagExposureMaxRaw = april.tagExposureMaxRaw;
+        }
+        return preset;
+    }
+
+    private void applyLightingPreset(org.photonvision.common.configuration.LightingPreset preset) {
+        var settings = pipelineManager.getCurrentPipelineSettings();
+        if (settings == null || preset == null) {
+            return;
+        }
+        settings.cameraAutoExposure = preset.cameraAutoExposure;
+        settings.cameraExposureRaw = preset.cameraExposureRaw;
+        settings.cameraBrightness = preset.cameraBrightness;
+        settings.cameraGain = preset.cameraGain;
+        settings.cameraRedGain = preset.cameraRedGain;
+        settings.cameraBlueGain = preset.cameraBlueGain;
+        settings.cameraAutoWhiteBalance = preset.cameraAutoWhiteBalance;
+        settings.cameraWhiteBalanceTemp = preset.cameraWhiteBalanceTemp;
+        if (settings instanceof AprilTagPipelineSettings april) {
+            april.tagExposureAssistant = preset.tagExposureAssistant;
+            april.tagExposureMaxRaw = preset.tagExposureMaxRaw;
+        }
+    }
+
     public UICameraConfiguration toUICameraConfig() {
         var ret = new UICameraConfiguration();
 
@@ -699,6 +843,14 @@ public class VisionModule implements AutoCloseable {
         ret.isCSICamera = config.matchedCameraInfo.type() == CameraType.ZeroCopyPicam;
         ret.nickname = visionSource.getSettables().getConfiguration().nickname;
         ret.uniqueName = visionSource.getSettables().getConfiguration().uniqueName;
+        ret.kitName = config.kitName;
+        ret.kitSerial =
+                org.photonvision.vision.camera.CameraIdentity.preferredSerial(
+                        config.matchedCameraInfo);
+        ret.kitCalCount = config.calibrations == null ? 0 : config.calibrations.size();
+        ret.lightingPresets = config.lightingPresets == null ? List.of() : config.lightingPresets;
+        ret.selectedLightingPreset =
+                config.selectedLightingPreset == null ? "" : config.selectedLightingPreset;
         ret.currentPipelineSettings =
                 SerializationUtils.objectToHashMap(pipelineManager.getCurrentPipelineSettings());
         ret.currentPipelineIndex = pipelineManager.getRequestedIndex();
@@ -754,6 +906,14 @@ public class VisionModule implements AutoCloseable {
         ret.isConnected = visionSource.getFrameProvider().isConnected();
         ret.hasConnected = visionSource.getFrameProvider().hasConnected();
 
+        ret.camMountCalibrated = config.camMountCalibrated;
+        ret.camX = config.camX;
+        ret.camY = config.camY;
+        ret.camZ = config.camZ;
+        ret.camRoll = config.camRoll;
+        ret.camPitch = config.camPitch;
+        ret.camYaw = config.camYaw;
+
         return ret;
     }
 
@@ -808,6 +968,7 @@ public class VisionModule implements AutoCloseable {
     }
 
     private void consumeResult(CVPipelineResult result) {
+        applyTagExposureAssistant(result);
         consumePipelineResult(result);
 
         // Pipelines like DriverMode and Calibrate3dPipeline have null output frames
@@ -821,6 +982,84 @@ public class VisionModule implements AutoCloseable {
 
             result.release();
             // In this case we don't bother with a separate streaming thread and we release
+        }
+    }
+
+    private void applyTagExposureAssistant(CVPipelineResult result) {
+        var settings = pipelineManager.getCurrentPipelineSettings();
+        if (!(settings instanceof AprilTagPipelineSettings april) || !april.tagExposureAssistant) {
+            result.appliedExposure = settings != null ? settings.cameraExposureRaw : Double.NaN;
+            result.appliedGain = settings != null ? settings.cameraGain : 0;
+            result.appliedBrightness = settings != null ? settings.cameraBrightness : 50;
+            result.tagExposureKnob = "hold";
+            return;
+        }
+        april.cameraAutoExposure = false;
+        var settables = visionSource.getSettables();
+        double expMin = settables.getMinExposureRaw();
+        double expMaxHw = settables.getMaxExposureRaw();
+        double expMax =
+                april.tagExposureMaxRaw > 0
+                        ? Math.min(april.tagExposureMaxRaw, expMaxHw)
+                        : expMaxHw;
+        if (expMax < expMin) {
+            expMax = expMin;
+        }
+        boolean gainEnabled = april.cameraGain >= 0;
+        if (april.cameraExposureRaw > expMax) {
+            april.cameraExposureRaw = expMax;
+            settables.setExposureRaw(april.cameraExposureRaw);
+        }
+        result.appliedExposure = april.cameraExposureRaw;
+        result.appliedGain = april.cameraGain;
+        result.appliedBrightness = april.cameraBrightness;
+        result.tagExposureKnob = "hold";
+        var next =
+                TagExposureMeter.nextControls(
+                        result.tagExposure,
+                        new TagExposureMeter.Limits(
+                                april.cameraExposureRaw,
+                                expMin,
+                                expMax,
+                                gainEnabled ? april.cameraGain : 0,
+                                0,
+                                100,
+                                gainEnabled,
+                                april.cameraBrightness,
+                                0,
+                                100));
+        if (next.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastTagExposureApplyMs < 250) {
+            return;
+        }
+        lastTagExposureApplyMs = now;
+        var controls = next.get();
+        april.cameraExposureRaw = controls.exposure();
+        april.cameraBrightness = controls.brightness();
+        if (gainEnabled) {
+            april.cameraGain = controls.gain();
+        }
+        settables.setExposureRaw(april.cameraExposureRaw);
+        settables.setBrightness(april.cameraBrightness);
+        if (gainEnabled) {
+            settables.setGain(april.cameraGain);
+        }
+        result.appliedExposure = april.cameraExposureRaw;
+        result.appliedGain = april.cameraGain;
+        result.appliedBrightness = april.cameraBrightness;
+        result.tagExposureKnob = controls.knob();
+        if (now - lastTagExposureSaveMs > 2000) {
+            lastTagExposureSaveMs = now;
+            Map<String, Object> mutations = new HashMap<>();
+            mutations.put("cameraExposureRaw", april.cameraExposureRaw);
+            mutations.put("cameraBrightness", april.cameraBrightness);
+            if (gainEnabled) {
+                mutations.put("cameraGain", april.cameraGain);
+            }
+            saveAndBroadcastSelective(null, mutations);
         }
     }
 
@@ -894,6 +1133,143 @@ public class VisionModule implements AutoCloseable {
 
     public String uniqueName() {
         return this.visionSource.cameraConfiguration.uniqueName;
+    }
+
+    private void rememberTagObservations(CVPipelineResult result) {
+        List<CameraMountCalibrator.TagObservation> next = new ArrayList<>();
+        if (result != null && result.hasTargets()) {
+            for (var target : result.targets) {
+                var xf = target.getBestCameraToTarget3d();
+                if (xf == null || xf.getTranslation().getNorm() < 1e-6) continue;
+                next.add(
+                        new CameraMountCalibrator.TagObservation(
+                                target.getFiducialId(), xf, target.getPoseAmbiguity()));
+            }
+        }
+        synchronized (mountObsLock) {
+            lastTagObservations = next;
+            lastTagSeq++;
+            mountObsLock.notifyAll();
+        }
+    }
+
+    private List<CameraMountCalibrator.TagObservation> copyTagObservations() {
+        synchronized (mountObsLock) {
+            return lastTagObservations;
+        }
+    }
+
+    private CameraMountCalibrator.PoseDto savedMountPose() {
+        var cfg = getCameraConfiguration();
+        if (!cfg.camMountCalibrated) return null;
+        var dto = new CameraMountCalibrator.PoseDto();
+        dto.x = cfg.camX;
+        dto.y = cfg.camY;
+        dto.z = cfg.camZ;
+        dto.roll = cfg.camRoll;
+        dto.pitch = cfg.camPitch;
+        dto.yaw = cfg.camYaw;
+        dto.rollDeg = Math.toDegrees(cfg.camRoll);
+        dto.pitchDeg = Math.toDegrees(cfg.camPitch);
+        dto.yawDeg = Math.toDegrees(cfg.camYaw);
+        return dto;
+    }
+
+    public CameraMountCalibrator.Status getMountStatus() {
+        return mountCalibrator.status(copyTagObservations(), savedMountPose());
+    }
+
+    public CameraMountCalibrator.Status captureMount(CameraMountCalibrator.Layout layout) {
+        mountCalibrator.setLayout(layout);
+        var err = mountCalibrator.capture(copyTagObservations());
+        var status = getMountStatus();
+        if (err.isPresent()) {
+            status.ok = false;
+            status.error = err.get();
+            status.message = err.get();
+        } else {
+            status.message = "Captured sample " + mountCalibrator.sampleCount() + ".";
+        }
+        return status;
+    }
+
+    public CameraMountCalibrator.Status burstMount(CameraMountCalibrator.Layout layout, int count) {
+        mountCalibrator.setLayout(layout);
+        if (count < 1) count = 1;
+        if (count > 80) count = 80;
+        int got = 0;
+        long seq;
+        synchronized (mountObsLock) {
+            seq = lastTagSeq;
+        }
+        long deadline = System.currentTimeMillis() + 4000;
+        while (got < count && System.currentTimeMillis() < deadline) {
+            synchronized (mountObsLock) {
+                while (lastTagSeq == seq && System.currentTimeMillis() < deadline) {
+                    try {
+                        mountObsLock.wait(20);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                seq = lastTagSeq;
+            }
+            if (mountCalibrator.capture(copyTagObservations()).isEmpty()) {
+                got++;
+            }
+        }
+        var status = getMountStatus();
+        status.message = "Captured " + got + " of " + count + " requested samples.";
+        if (got == 0) {
+            status.ok = false;
+            status.error =
+                    status.liveError != null ? status.liveError : "No 3D tag poses while bursting.";
+        }
+        return status;
+    }
+
+    public CameraMountCalibrator.Status resetMountSamples() {
+        mountCalibrator.reset();
+        var status = getMountStatus();
+        status.message = "Cleared this session's samples. Saved mount is unchanged.";
+        return status;
+    }
+
+    public CameraMountCalibrator.Status commitMount() {
+        var mean = mountCalibrator.meanPose();
+        if (mean.isEmpty()) {
+            var status = getMountStatus();
+            status.ok = false;
+            status.error = "Need at least 1 mount sample";
+            status.message = status.error;
+            return status;
+        }
+        var pose = mean.get();
+        var cfg = getCameraConfiguration();
+        cfg.camMountCalibrated = true;
+        cfg.camX = pose.x;
+        cfg.camY = pose.y;
+        cfg.camZ = pose.z;
+        cfg.camRoll = pose.roll;
+        cfg.camPitch = pose.pitch;
+        cfg.camYaw = pose.yaw;
+        saveAndBroadcastAll();
+        var status = getMountStatus();
+        status.message =
+                "Saved camera-on-robot pose from " + mountCalibrator.sampleCount() + " samples.";
+        return status;
+    }
+
+    public CameraMountCalibrator.Status clearSavedMount() {
+        var cfg = getCameraConfiguration();
+        cfg.camMountCalibrated = false;
+        cfg.camX = cfg.camY = cfg.camZ = 0;
+        cfg.camRoll = cfg.camPitch = cfg.camYaw = 0;
+        saveAndBroadcastAll();
+        var status = getMountStatus();
+        status.message = "Deleted saved camera mount for this camera.";
+        return status;
     }
 
     public CameraConfiguration getCameraConfiguration() {

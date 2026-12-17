@@ -30,7 +30,7 @@ import org.wpilib.vision.camera.UsbCameraInfo;
 import org.wpilib.vision.camera.VideoMode;
 
 public class FileVisionSource extends VisionSource {
-    private final FileFrameProvider frameProvider;
+    private final FrameProvider frameProvider;
     private final FileSourceSettables settables;
 
     public FileVisionSource(CameraConfiguration cameraConfiguration) {
@@ -41,7 +41,6 @@ public class FileVisionSource extends VisionSource {
                         : null;
         frameProvider =
                 new FileFrameProvider(
-                        // TODO - create new File/replay camera info type
                         Path.of(cameraConfiguration.getDevicePath()),
                         cameraConfiguration.FOV,
                         FileFrameProvider.MAX_FPS,
@@ -97,7 +96,9 @@ public class FileVisionSource extends VisionSource {
 
     @Override
     public void release() {
-        frameProvider.release();
+        if (frameProvider instanceof FileFrameProvider file) {
+            file.release();
+        }
     }
 
     public static class FileSourceSettables extends VisionSourceSettables {

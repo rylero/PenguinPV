@@ -81,6 +81,16 @@ public class VisionSourceManager implements AutoCloseable {
         public List<UICameraConfiguration> disabledConfigs;
         public List<PVCameraInfo> allConnectedCameras;
         public List<String> completelyBrokenCameraUniquePaths;
+        public List<KitHint> kitHints;
+        public List<KitHint> kits;
+    }
+
+    @Json
+    public static class KitHint {
+        public String uniquePath;
+        public String kitName;
+        public int calCount;
+        public String serial;
     }
 
     // Map of (unique name) -> (all CameraConfigurations) that have been registered
@@ -127,6 +137,7 @@ public class VisionSourceManager implements AutoCloseable {
                                 + " -- not overwriting");
             } else {
                 deserializedConfigs.put(config.uniqueName, config);
+                org.photonvision.common.configuration.CameraKitStore.getInstance().remember(config);
             }
         }
 
@@ -211,6 +222,10 @@ public class VisionSourceManager implements AutoCloseable {
      * @param cameraInfo
      */
     public synchronized boolean assignUnmatchedCamera(PVCameraInfo cameraInfo) {
+        return assignUnmatchedCamera(cameraInfo, null);
+    }
+
+    public synchronized boolean assignUnmatchedCamera(PVCameraInfo cameraInfo, String kitName) {
         if (getCameraQuirks(cameraInfo).hasQuirk(CameraQuirk.CompletelyBroken)) {
             logger.error("Camera is not supported for PhotonVision; cannot assign " + cameraInfo);
             return false;
@@ -230,7 +245,15 @@ public class VisionSourceManager implements AutoCloseable {
             return false;
         }
 
-        var source = loadVisionSourceFromCamConfig(new CameraConfiguration(cameraInfo));
+        var config = new CameraConfiguration(cameraInfo);
+        if (kitName != null && !kitName.isBlank()) {
+            config.kitName = kitName;
+        }
+        var kit = org.photonvision.common.configuration.CameraKitStore.getInstance();
+        if (kit.applyTo(config)) {
+            logger.info("Assigned unmatched camera from kit " + config.kitName);
+        }
+        var source = loadVisionSourceFromCamConfig(config);
         vmm.addSource(source);
 
         // We have a new camera! Tell the world about it
@@ -302,6 +325,19 @@ public class VisionSourceManager implements AutoCloseable {
                 ret.completelyBrokenCameraUniquePaths.add(camera.uniquePath());
             }
         }
+        ret.kitHints = new ArrayList<>();
+        ret.kits = new ArrayList<>();
+        var store = org.photonvision.common.configuration.CameraKitStore.getInstance();
+        for (var info : ret.allConnectedCameras) {
+            store.hint(info)
+                    .ifPresent(
+                            kit -> {
+                                ret.kitHints.add(toKitHint(kit, info.uniquePath(), info));
+                            });
+        }
+        for (var kit : store.kits()) {
+            ret.kits.add(toKitHint(kit, "", null));
+        }
 
         return ret;
     }
@@ -312,6 +348,27 @@ public class VisionSourceManager implements AutoCloseable {
                     usbCamera.vendorId, usbCamera.productId, camera.name());
         }
         return QuirkyCamera.getQuirkyCamera(-1, -1, camera.name());
+    }
+
+    private static KitHint toKitHint(
+            org.photonvision.common.configuration.CameraKit kit,
+            String uniquePath,
+            PVCameraInfo info) {
+        var hint = new KitHint();
+        hint.uniquePath = uniquePath == null ? "" : uniquePath;
+        hint.kitName = kit.kitName;
+        hint.calCount = kit.calibrations.size();
+        if (info != null) {
+            hint.serial = org.photonvision.vision.camera.CameraIdentity.preferredSerial(info);
+        } else {
+            hint.serial =
+                    kit.identities.stream()
+                            .filter(id -> id.startsWith("serial:"))
+                            .map(id -> id.substring("serial:".length()))
+                            .findFirst()
+                            .orElse("");
+        }
+        return hint;
     }
 
     protected void pushUiUpdate() {

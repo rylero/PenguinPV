@@ -413,6 +413,11 @@ public class Calibrate3dPipeline
     }
 
     public void broadcastState() {
+        int width = frameStaticProperties != null ? frameStaticProperties.imageWidth : 0;
+        int height = frameStaticProperties != null ? frameStaticProperties.imageHeight : 0;
+        var coverage =
+                org.photonvision.vision.calibration.CalCoverageCoach.evaluate(
+                        getCornersList(), width, height);
         Map<String, Object> state =
                 SerializationUtils.objectToHashMap(
                         new UICalibrationData(
@@ -426,7 +431,10 @@ public class Calibrate3dPipeline
                                 settings.useOldPattern,
                                 settings.tagFamily,
                                 settings.autoCalibrate,
-                                movedFarEnough));
+                                movedFarEnough,
+                                coverage.filled(),
+                                coverage.needed(),
+                                coverage.coveragePct()));
 
         DataChangeService.getInstance()
                 .publishEvent(OutgoingUIEvent.wrappedOf("calibrationData", state));

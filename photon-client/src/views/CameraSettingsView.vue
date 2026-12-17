@@ -43,6 +43,7 @@ const cameraViewType = computed<number[]>({
       <div class="w-full md:w-7/12">
         <CameraSettingsCard />
         <CameraCalibrationCard />
+        <CameraMountCard />
         <CameraControlCard />
       </div>
       <div class="w-full pt-3 md:w-5/12 md:pt-0 md:pl-3">

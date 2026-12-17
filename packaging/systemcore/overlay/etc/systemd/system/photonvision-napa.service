@@ -1,0 +1,18 @@
+[Unit]
+Description=PhotonVision NAPA
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/photonvision-napa
+ExecStart=/opt/photonvision-napa/photonvision.sh
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=30
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

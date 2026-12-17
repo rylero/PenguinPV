@@ -1,0 +1,13 @@
+Package: photonvision-napa
+Version: 0.0.0-set-by-build_ipk.py
+Description: PenguinPV: PhotonVision with NAPA AprilTag detection (32+16)
+Section: robot
+Priority: optional
+Maintainer: 6238
+Architecture: all
+Source: local
+X-Port: 5800
+X-Has-UI: true
+X-Auto-Start: true
+X-Services: photonvision-napa
+X-Icon-Path: /usr/share/photonvision-napa.png

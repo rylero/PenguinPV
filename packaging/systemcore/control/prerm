@@ -1,0 +1,17 @@
+#!/bin/sh
+PACKAGE_NAME="photonvision-napa"
+
+echo "Stopping $PACKAGE_NAME service..."
+
+if systemctl is-active $PACKAGE_NAME.service >/dev/null 2>&1; then
+    echo "Service is running, stopping it..."
+    systemctl stop $PACKAGE_NAME.service || true
+else
+    echo "Service was not running"
+fi
+
+echo "Disabling service auto-start..."
+systemctl disable $PACKAGE_NAME.service 2>/dev/null || true
+
+echo "Service stopped and disabled"
+exit 0

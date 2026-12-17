@@ -18,7 +18,8 @@ export enum PipelineType {
  */
 export enum FiducialAlgorithm {
   Umich,
-  Aruco
+  Aruco,
+  Napa
 }
 
 export enum AprilTagFamily {
@@ -270,6 +271,19 @@ export const DefaultColoredShapePipelineSettings: ColoredShapePipelineSettings =
   maxCannyThresh: 90
 };
 
+/**
+ * On-wire form of NapaMode.java (the enum is serialized with `ordinal()`).
+ * Upstream is a legacy value from before FiducialAlgorithm existed; the backend treats it as
+ * Track32_16. It stays last so existing ordinals stay stable.
+ */
+export enum NapaMode {
+  Full32 = 0,
+  Full16Hamming1 = 1,
+  Track32_16 = 2,
+  Custom = 3,
+  Upstream = 4
+}
+
 export interface AprilTagPipelineSettings extends PipelineSettings {
   pipelineType: PipelineType.AprilTag;
   algorithm: FiducialAlgorithm;
@@ -298,6 +312,22 @@ export interface AprilTagPipelineSettings extends PipelineSettings {
   useAruco3: boolean;
   aruco3MinMarkerSideRatio: number;
   aruco3MinCanonicalImgSide: number;
+
+  // NAPA fields (used when algorithm === FiducialAlgorithm.Napa)
+  napaMode: NapaMode;
+  napaUseCrops: boolean;
+  napaMaxHamming: number;
+  napaFullMinTagPx: number;
+  napaCropMinTagPx: number;
+  napaCropMarginPx: number;
+  napaCropExpandPx: number;
+  napaAcquireEvery: number;
+  napaEmptyFullEvery: number;
+  napaTrackingFullEvery: number;
+  napaEmptyAcquireEvery: number;
+  napaDropAfterMisses: number;
+  tagExposureAssistant: boolean;
+  tagExposureMaxRaw: number;
 }
 export type ConfigurableAprilTagPipelineSettings = Partial<
   Omit<AprilTagPipelineSettings, "pipelineType" | "hammingDist" | "debug">
@@ -311,7 +341,7 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   outputMaximumTargets: 127,
   cameraExposureRaw: 20,
   pipelineType: PipelineType.AprilTag,
-  algorithm: FiducialAlgorithm.Umich,
+  algorithm: FiducialAlgorithm.Napa,
   hammingDist: 0,
   numIterations: 40,
   decimate: 1,
@@ -323,6 +353,20 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   tagFamily: AprilTagFamily.Family36h11,
   doMultiTarget: false,
   doSingleTargetAlways: false,
+  napaMode: NapaMode.Track32_16,
+  napaUseCrops: true,
+  napaMaxHamming: 3,
+  napaFullMinTagPx: 32,
+  napaCropMinTagPx: 16,
+  napaCropMarginPx: 64,
+  napaCropExpandPx: 72,
+  napaAcquireEvery: 8,
+  napaEmptyFullEvery: 1,
+  napaTrackingFullEvery: 0,
+  napaEmptyAcquireEvery: 0,
+  napaDropAfterMisses: 0,
+  tagExposureAssistant: false,
+  tagExposureMaxRaw: -1,
   threshWinSizes: { first: 11, second: 91 },
   threshStepSize: 40,
   threshConstant: 10,

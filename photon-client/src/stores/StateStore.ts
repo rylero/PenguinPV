@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import type { PvColor } from "@/lib/ComponentUtils";
 import type { LogMessage, VsmState } from "@/types/SettingTypes";
 import type { AutoReconnectingWebsocket } from "@/lib/AutoReconnectingWebsocket";
-import type { MultitagResult, PipelineResult } from "@/types/PhotonTrackingTypes";
+import type { MultitagResult, PipelineResult, Transform3d } from "@/types/PhotonTrackingTypes";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
 import type {
   WebsocketCalibrationData,
@@ -35,6 +35,8 @@ interface StateStore {
   // Key is a string, although often used as an index, because we need to reference using the camera unique name at times.
   backendResults: Record<string, PipelineResult>;
   multitagResultBuffer: Record<string, MultitagResult[]>;
+  // camera unique name -> fiducial id -> last 100 single-tag camera-to-target poses
+  singleTagPoseBuffer: Record<string, Record<number, Transform3d[]>>;
 
   colorPickingMode: boolean;
 
@@ -44,6 +46,9 @@ interface StateStore {
     autoCalibrate: boolean;
     // Null when the backend reports no board visible during auto calibration
     movedFarEnough: boolean | null;
+    coverageFilled: string[];
+    coverageNeeded: string[];
+    coveragePct: number;
   };
 
   // UI-only flag to allow calibration with fewer than the recommended number of snapshots
@@ -89,6 +94,7 @@ export const useStateStore = defineStore("state", {
         }
       },
       multitagResultBuffer: {},
+      singleTagPoseBuffer: {},
 
       colorPickingMode: false,
 
@@ -96,7 +102,10 @@ export const useStateStore = defineStore("state", {
         imageCount: 0,
         videoFormatIndex: 0,
         autoCalibrate: false,
-        movedFarEnough: null
+        movedFarEnough: null,
+        coverageFilled: [],
+        coverageNeeded: [],
+        coveragePct: 0
       },
 
       bypassMinCalibrationImages: false,
@@ -125,6 +134,11 @@ export const useStateStore = defineStore("state", {
       if (!this.multitagResultBuffer[this.currentCameraUniqueName])
         this.multitagResultBuffer[this.currentCameraUniqueName] = [];
       return this.multitagResultBuffer[this.currentCameraUniqueName];
+    },
+    currentSingleTagBuffers(): Record<number, Transform3d[]> {
+      if (!this.singleTagPoseBuffer[this.currentCameraUniqueName])
+        this.singleTagPoseBuffer[this.currentCameraUniqueName] = {};
+      return this.singleTagPoseBuffer[this.currentCameraUniqueName];
     }
   },
   actions: {
@@ -165,6 +179,22 @@ export const useStateStore = defineStore("state", {
             this.multitagResultBuffer[key].shift();
           }
         }
+
+        if (!this.singleTagPoseBuffer[key]) {
+          this.singleTagPoseBuffer[key] = {};
+        }
+        for (const target of data[key].targets || []) {
+          // ambiguity < 0 means this tag was consumed by multi-target and has no independent PnP
+          if (!target.pose || target.ambiguity < 0) continue;
+          const id = target.fiducialId;
+          if (!this.singleTagPoseBuffer[key][id]) {
+            this.singleTagPoseBuffer[key][id] = [];
+          }
+          this.singleTagPoseBuffer[key][id].push(target.pose);
+          if (this.singleTagPoseBuffer[key][id].length > 100) {
+            this.singleTagPoseBuffer[key][id].shift();
+          }
+        }
       }
     },
     updateCalibrationStateValuesFromWebsocket(data: WebsocketCalibrationData) {
@@ -172,7 +202,10 @@ export const useStateStore = defineStore("state", {
         imageCount: data.count,
         videoFormatIndex: data.videoModeIndex,
         autoCalibrate: data.autoCalibrate ?? false,
-        movedFarEnough: data.movedFarEnough ?? null
+        movedFarEnough: data.movedFarEnough ?? null,
+        coverageFilled: data.coverageFilled ?? [],
+        coverageNeeded: data.coverageNeeded ?? [],
+        coveragePct: data.coveragePct ?? 0
       };
     },
     updateDiscoveredCameras(data: VsmState) {

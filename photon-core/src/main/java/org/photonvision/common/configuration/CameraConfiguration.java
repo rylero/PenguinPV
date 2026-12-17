@@ -49,6 +49,17 @@ public class CameraConfiguration {
     /** User-set nickname */
     public String nickname = "";
 
+    /**
+     * Physical camera name used by the kit library. Follows the USB serial / identity so a spare
+     * camera can reload its calibration after a swap.
+     */
+    public String kitName = "";
+
+    /** User-created lighting snapshots for this camera. Never pre-populated. */
+    public List<LightingPreset> lightingPresets = new ArrayList<>();
+
+    public String selectedLightingPreset = "";
+
     /** Deactivated vision modules do not open camera hardware or lock USB ports */
     public boolean deactivated = false;
 
@@ -56,6 +67,16 @@ public class CameraConfiguration {
 
     public double FOV = 70;
     public List<CameraCalibrationCoefficients> calibrations = new ArrayList<>();
+
+    /** Robot-to-camera transform from mount calibration (meters / radians, WPILib NWU). */
+    public boolean camMountCalibrated = false;
+
+    public double camX = 0;
+    public double camY = 0;
+    public double camZ = 0;
+    public double camRoll = 0;
+    public double camPitch = 0;
+    public double camYaw = 0;
     public int currentPipelineIndex = 0;
 
     public int streamIndex = 0; // 0 index means ports [1181, 1182], 1 means [1183, 1184], etc...
@@ -240,6 +261,12 @@ public class CameraConfiguration {
         ret.cameraPath = getDevicePath();
         ret.nickname = nickname;
         ret.uniqueName = uniqueName;
+        ret.kitName = kitName;
+        ret.kitSerial =
+                org.photonvision.vision.camera.CameraIdentity.preferredSerial(matchedCameraInfo);
+        ret.kitCalCount = calibrations == null ? 0 : calibrations.size();
+        ret.lightingPresets = lightingPresets == null ? List.of() : lightingPresets;
+        ret.selectedLightingPreset = selectedLightingPreset == null ? "" : selectedLightingPreset;
         ret.deactivated = deactivated;
         ret.isCSICamera = matchedCameraInfo.type() == CameraType.ZeroCopyPicam;
         ret.pipelineNicknames = pipelineSettings.stream().map(it -> it.pipelineNickname).toList();
@@ -248,6 +275,13 @@ public class CameraConfiguration {
                 calibrations.stream()
                         .map(CameraCalibrationCoefficients::cloneWithoutObservations)
                         .toList();
+        ret.camMountCalibrated = camMountCalibrated;
+        ret.camX = camX;
+        ret.camY = camY;
+        ret.camZ = camZ;
+        ret.camRoll = camRoll;
+        ret.camPitch = camPitch;
+        ret.camYaw = camYaw;
 
         return ret;
     }

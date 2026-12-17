@@ -155,6 +155,10 @@ public class VisionModuleChangeSubscriber extends DataChangeSubscriber {
                         try {
                             setProperty(currentSettings, propName, newPropValue);
                             logger.trace("Set prop " + propName + " to value " + newPropValue);
+                            if (originContext != null
+                                    && VisionModule.isLightingPresetProperty(propName)) {
+                                parentModule.saveSelectedLightingPreset();
+                            }
                         } catch (NoSuchFieldException | IllegalAccessException e) {
                             logger.error(
                                     "Could not set prop "

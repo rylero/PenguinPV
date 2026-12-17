@@ -20,16 +20,18 @@ package org.photonvision.vision.pipeline;
 import java.util.Objects;
 import org.photonvision.common.util.numbers.IntegerCouple;
 import org.photonvision.vision.apriltag.AprilTagFamily;
+import org.photonvision.vision.apriltag.NapaMode;
+import org.photonvision.vision.frame.FrameDivisor;
 import org.photonvision.vision.target.TargetModel;
 
 public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
-    public FiducialAlgorithm algorithm = FiducialAlgorithm.Umich;
+    public FiducialAlgorithm algorithm = FiducialAlgorithm.Napa;
     public AprilTagFamily tagFamily = AprilTagFamily.kTag36h11;
     public int decimate = 1;
     public double blur = 0;
-    public int threads = 4; // Multiple threads seems to be better performance on most platforms
+    public int threads = 4; // UMich only
     public boolean debug = false;
-    public boolean refineEdges = true;
+    public boolean refineEdges = true; // UMich only
     public int numIterations = 40;
     public int hammingDist = 0;
     public int decisionMargin = 35;
@@ -50,6 +52,63 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
     public double aruco3MinMarkerSideRatio = 0.02;
     public int aruco3MinCanonicalImgSide = 32;
 
+    // NAPA fields (used when algorithm == FiducialAlgorithm.Napa)
+    /** Spectrum CD 525801 presets or custom NAPA sliders. */
+    public NapaMode napaMode = NapaMode.Track32_16;
+
+    public boolean napaUseCrops = true;
+    public int napaMaxHamming = 3;
+
+    /** Full-frame NAPA search. 32 is the NAPA default and Spectrum's fast pass. */
+    public int napaFullMinTagPx = 32;
+
+    /** Tracking-crop / acquire-sweep NAPA search. 16 is Spectrum's distant-tag pass. */
+    public int napaCropMinTagPx = 16;
+
+    public int napaCropMarginPx = 64;
+
+    /**
+     * Full-frame crop-min acquire sweep while tags are tracked, so smaller/new tags can enter.
+     * {@code 0} disables it.
+     */
+    public int napaAcquireEvery = 8;
+
+    /**
+     * Full-frame full-min search period when the tracker is empty (or when crops are off). {@code
+     * 1} is every empty frame; {@code 0} disables it.
+     */
+    public int napaEmptyFullEvery = 1;
+
+    /**
+     * Full-frame full-min search period while tags are tracked. {@code 0} disables it (crop +
+     * acquire only).
+     */
+    public int napaTrackingFullEvery = 0;
+
+    /**
+     * Full-frame crop-min search period when the tracker is empty. {@code 0} disables it (empty
+     * frames stay on the cheap full-min pass).
+     */
+    public int napaEmptyAcquireEvery = 0;
+
+    /** Extra crop padding per consecutive miss, in pixels. */
+    public int napaCropExpandPx = 72;
+
+    /**
+     * Drop a tracked id after this many missed frames. {@code 0} means {@code acquireEvery + 2} (or
+     * 10 if acquire is disabled).
+     */
+    public int napaDropAfterMisses = 0;
+
+    /** Meter tag pixels and nudge manual exposure. Off by default. */
+    public boolean tagExposureAssistant = false;
+
+    /**
+     * Assistant will not raise exposure above this raw value. {@code <= 0} means the camera's
+     * hardware max. Once at this cap, leftover correction goes to gain, then brightness.
+     */
+    public double tagExposureMaxRaw = -1;
+
     // 3d settings
 
     public AprilTagPipelineSettings() {
@@ -59,6 +118,8 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         cameraExposureRaw = 20;
         cameraAutoExposure = false;
         ledMode = false;
+        blockForFrames = false;
+        streamingFrameDivisor = FrameDivisor.QUARTER;
     }
 
     @Override
@@ -92,6 +153,21 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         temp = Double.doubleToLongBits(aruco3MinMarkerSideRatio);
         result = prime * result + (int) (temp ^ (temp >>> 32));
         result = prime * result + aruco3MinCanonicalImgSide;
+        result = prime * result + ((napaMode == null) ? 0 : napaMode.hashCode());
+        result = prime * result + (napaUseCrops ? 1231 : 1237);
+        result = prime * result + napaMaxHamming;
+        result = prime * result + napaFullMinTagPx;
+        result = prime * result + napaCropMinTagPx;
+        result = prime * result + napaCropMarginPx;
+        result = prime * result + napaAcquireEvery;
+        result = prime * result + napaEmptyFullEvery;
+        result = prime * result + napaTrackingFullEvery;
+        result = prime * result + napaEmptyAcquireEvery;
+        result = prime * result + napaCropExpandPx;
+        result = prime * result + napaDropAfterMisses;
+        result = prime * result + (tagExposureAssistant ? 1231 : 1237);
+        temp = Double.doubleToLongBits(tagExposureMaxRaw);
+        result = prime * result + (int) (temp ^ (temp >>> 32));
         return result;
     }
 
@@ -128,6 +204,21 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         if (Double.doubleToLongBits(aruco3MinMarkerSideRatio)
                 != Double.doubleToLongBits(other.aruco3MinMarkerSideRatio)) return false;
         if (aruco3MinCanonicalImgSide != other.aruco3MinCanonicalImgSide) return false;
+        if (napaMode != other.napaMode) return false;
+        if (napaUseCrops != other.napaUseCrops) return false;
+        if (napaMaxHamming != other.napaMaxHamming) return false;
+        if (napaFullMinTagPx != other.napaFullMinTagPx) return false;
+        if (napaCropMinTagPx != other.napaCropMinTagPx) return false;
+        if (napaCropMarginPx != other.napaCropMarginPx) return false;
+        if (napaAcquireEvery != other.napaAcquireEvery) return false;
+        if (napaEmptyFullEvery != other.napaEmptyFullEvery) return false;
+        if (napaTrackingFullEvery != other.napaTrackingFullEvery) return false;
+        if (napaEmptyAcquireEvery != other.napaEmptyAcquireEvery) return false;
+        if (napaCropExpandPx != other.napaCropExpandPx) return false;
+        if (napaDropAfterMisses != other.napaDropAfterMisses) return false;
+        if (tagExposureAssistant != other.tagExposureAssistant) return false;
+        if (Double.doubleToLongBits(tagExposureMaxRaw)
+                != Double.doubleToLongBits(other.tagExposureMaxRaw)) return false;
         return true;
     }
 }

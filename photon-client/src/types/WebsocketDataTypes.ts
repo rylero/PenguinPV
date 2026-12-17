@@ -1,6 +1,7 @@
 import type {
   CameraCalibrationResult,
   GeneralSettings,
+  LightingPreset,
   LightingSettings,
   LogLevel,
   MetricData,
@@ -55,6 +56,11 @@ export interface WebsocketCameraSettingsUpdate {
   isCSICamera: boolean;
   nickname: string;
   uniqueName: string;
+  kitName?: string;
+  kitSerial?: string;
+  kitCalCount?: number;
+  lightingPresets?: LightingPreset[];
+  selectedLightingPreset?: string;
   outputStreamPort: number;
   pipelineNicknames: string[];
   videoFormatList: WebsocketVideoFormat;
@@ -69,6 +75,13 @@ export interface WebsocketCameraSettingsUpdate {
   isConnected: boolean;
   hasConnected: boolean;
   mismatch: boolean;
+  camMountCalibrated?: boolean;
+  camX?: number;
+  camY?: number;
+  camZ?: number;
+  camRoll?: number;
+  camPitch?: number;
+  camYaw?: number;
 }
 export interface WebsocketNTUpdate {
   connected: boolean;
@@ -91,6 +104,9 @@ export interface WebsocketCalibrationData {
   markerSizeMm: number;
   autoCalibrate?: boolean;
   movedFarEnough?: boolean | null;
+  coverageFilled?: string[];
+  coverageNeeded?: string[];
+  coveragePct?: number;
 }
 
 export interface IncomingWebsocketData {

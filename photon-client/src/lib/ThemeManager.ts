@@ -7,18 +7,19 @@ export type ThemeBase = {
   secondary: string;
 };
 
+// PenguinPV team colors: yellow primary, white secondary.
 const LightThemeDefaults: ThemeBase = {
   background: "#232C37",
   surface: "#006492",
-  primary: "#FFD843",
-  secondary: "#39A4D5"
+  primary: "#ffef00",
+  secondary: "#ffffff"
 };
 
 const DarkThemeDefaults: ThemeBase = {
   background: "#151515",
   surface: "#1c232c",
-  primary: "#39A4D5",
-  secondary: "#FFD843"
+  primary: "#ffef00",
+  secondary: "#ffffff"
 };
 
 export const themeDefaults: Record<ThemeName, ThemeBase> = {

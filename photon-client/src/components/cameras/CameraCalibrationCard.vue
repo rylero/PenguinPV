@@ -493,6 +493,22 @@ const updateCameraRedGain = (value: number) => {
 const updateCameraBlueGain = (value: number) => {
   useCameraSettingsStore().changeCurrentPipelineSetting({ cameraBlueGain: value }, false);
 };
+
+const coverageCells = [
+  "top left",
+  "top center",
+  "top right",
+  "middle left",
+  "middle center",
+  "middle right",
+  "bottom left",
+  "bottom center",
+  "bottom right"
+];
+const coverageFilled = computed(() => new Set(useStateStore().calibrationData.coverageFilled || []));
+const coverageNeeded = computed(() => useStateStore().calibrationData.coverageNeeded || []);
+const coveragePct = computed(() => Math.round((useStateStore().calibrationData.coveragePct || 0) * 100));
+const closeFilled = computed(() => coverageFilled.value.has("close / fill the frame"));
 </script>
 
 <template>
@@ -798,6 +814,31 @@ const updateCameraBlueGain = (value: number) => {
               :switch-cols="6"
             />
           </div>
+          <div class="pb-4">
+            <div class="mb-2 flex items-center justify-between">
+              <pv-tooltipped-label
+                label="Board poses needed"
+                tooltip="Take snapshots with the board in each third of the frame, plus one close shot that fills the frame. Extra snapshots still help — this is the minimum coverage checklist."
+              />
+              <pv-chip label :color="coverageNeeded.length === 0 ? 'success' : 'buttonPassive'">
+                {{ coveragePct }}% coverage
+              </pv-chip>
+            </div>
+            <div class="coverage-grid">
+              <div
+                v-for="cell in coverageCells"
+                :key="cell"
+                class="coverage-cell"
+                :class="coverageFilled.has(cell) ? 'filled' : 'needed'"
+              >
+                {{ cell.replace(" ", "\n") }}
+              </div>
+            </div>
+            <div class="coverage-cell mt-2" :class="closeFilled ? 'filled' : 'needed'">close / fill the frame</div>
+            <p v-if="coverageNeeded.length" class="mt-2 mb-0 text-xs opacity-80">
+              Still need: {{ coverageNeeded.join(", ") }}
+            </p>
+          </div>
           <pv-select
             v-model="overlayMode"
             label="Calibration Overlay"
@@ -958,6 +999,29 @@ th {
     background-color: var(--color-pv-accent);
     border-radius: 10px;
   }
+}
+
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.coverage-cell {
+  border-radius: 8px;
+  padding: 10px 6px;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: pre-line;
+  text-transform: capitalize;
+}
+.coverage-cell.filled {
+  background: color-mix(in srgb, var(--pv-success) 28%, transparent);
+  outline: 1px solid var(--pv-success);
+}
+.coverage-cell.needed {
+  background: color-mix(in srgb, var(--pv-error) 12%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--pv-error) 50%, transparent);
 }
 
 @media only screen and (max-width: 512px) {

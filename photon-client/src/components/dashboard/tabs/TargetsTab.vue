@@ -41,10 +41,32 @@ const calculateStdDev = (values: number[]): number => {
 
   return Math.sqrt(values.map((x) => Math.pow(angleModulus(x - mean), 2)).reduce((a, b) => a + b) / values.length);
 };
+const calculateLinearStdDev = (values: number[]): number => {
+  if (values.length < 2) return 0;
+  const mean = values.reduce((sum, number) => sum + number, 0) / values.length;
+  return Math.sqrt(values.map((x) => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / values.length);
+};
 const resetCurrentBuffer = () => {
   // Need to clear the array in place
   if (useStateStore().currentMultitagBuffer) useStateStore().currentMultitagBuffer!.length = 0;
 };
+const resetSingleTagBuffer = () => {
+  const store = useStateStore();
+  store.singleTagPoseBuffer[store.currentCameraUniqueName] = {};
+};
+const show3dPoseStats = computed(
+  () =>
+    currentPipelineSettings.value.pipelineType === PipelineType.AprilTag &&
+    useCameraSettingsStore().isCurrentVideoFormatCalibrated &&
+    useCameraSettingsStore().currentPipelineSettings.solvePNPEnabled
+);
+const singleTagStdDevRows = computed(() => {
+  const buf = useStateStore().currentSingleTagBuffers;
+  return Object.entries(buf)
+    .map(([id, poses]) => ({ fiducialId: Number(id), poses }))
+    .filter((row) => row.poses && row.poses.length > 0)
+    .sort((a, b) => a.fiducialId - b.fiducialId);
+});
 </script>
 
 <template>
@@ -197,94 +219,170 @@ const resetCurrentBuffer = () => {
         </pv-table>
       </div>
     </div>
-    <div
-      v-if="
-        currentPipelineSettings.pipelineType === PipelineType.AprilTag &&
-        currentPipelineSettings.doMultiTarget &&
-        useCameraSettingsStore().isCurrentVideoFormatCalibrated &&
-        useCameraSettingsStore().currentPipelineSettings.solvePNPEnabled
-      "
-      class="w-full pr-3 pl-3"
-    >
-      <div class="text-pv-on-surface flex flex-wrap pb-4">
-        <div class="m-0 p-0 pb-4" style="font-size: 16px">Multi-tag pose, field-to-camera</div>
-        <pv-table>
-          <template #default>
-            <thead>
-              <tr class="text-pv-on-surface">
-                <th class="text-pv-on-surface">X meters</th>
-                <th class="text-pv-on-surface">Y meters</th>
-                <th class="text-pv-on-surface">Z meters</th>
-                <th class="text-pv-on-surface">X Angle &theta;&deg;</th>
-                <th class="text-pv-on-surface">Y Angle &theta;&deg;</th>
-                <th class="text-pv-on-surface">Z Angle &theta;&deg;</th>
-                <th class="text-pv-on-surface">Tags</th>
-              </tr>
-            </thead>
-            <tbody v-show="useStateStore().currentPipelineResults?.multitagResult">
-              <tr>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.x.toFixed(3) }}&nbsp;m
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.y.toFixed(3) }}&nbsp;m
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.z.toFixed(3) }}&nbsp;m
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      toDeg(useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_x || 0).toFixed(
-                        2
-                      )
-                    }}&deg;
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      toDeg(useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_y || 0).toFixed(
-                        2
-                      )
-                    }}&deg;
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      toDeg(useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_z || 0).toFixed(
-                        2
-                      )
-                    }}&deg;
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{ useStateStore().currentPipelineResults?.multitagResult?.fiducialIDsUsed }}
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </template>
-        </pv-table>
-      </div>
+    <div v-if="show3dPoseStats" class="w-full pr-3 pl-3">
+      <template
+        v-if="currentPipelineSettings.pipelineType === PipelineType.AprilTag && currentPipelineSettings.doMultiTarget"
+      >
+        <div class="text-pv-on-surface flex flex-wrap pb-4">
+          <div class="m-0 p-0 pb-4" style="font-size: 16px">Multi-tag pose, field-to-camera</div>
+          <pv-table>
+            <template #default>
+              <thead>
+                <tr class="text-pv-on-surface">
+                  <th class="text-pv-on-surface">X meters</th>
+                  <th class="text-pv-on-surface">Y meters</th>
+                  <th class="text-pv-on-surface">Z meters</th>
+                  <th class="text-pv-on-surface">X Angle &theta;&deg;</th>
+                  <th class="text-pv-on-surface">Y Angle &theta;&deg;</th>
+                  <th class="text-pv-on-surface">Z Angle &theta;&deg;</th>
+                  <th class="text-pv-on-surface">Tags</th>
+                </tr>
+              </thead>
+              <tbody v-show="useStateStore().currentPipelineResults?.multitagResult">
+                <tr>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.x.toFixed(3) }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.y.toFixed(3) }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{ useStateStore().currentPipelineResults?.multitagResult?.bestTransform.z.toFixed(3) }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        toDeg(
+                          useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_x || 0
+                        ).toFixed(2)
+                      }}&deg;
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        toDeg(
+                          useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_y || 0
+                        ).toFixed(2)
+                      }}&deg;
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        toDeg(
+                          useStateStore().currentPipelineResults?.multitagResult?.bestTransform.angle_z || 0
+                        ).toFixed(2)
+                      }}&deg;
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{ useStateStore().currentPipelineResults?.multitagResult?.fiducialIDsUsed }}
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </template>
+          </pv-table>
+        </div>
+        <div class="text-pv-on-surface flex flex-col pb-4">
+          <div class="m-0 p-0 pr-4 pb-4 text-sm">
+            Multi-tag pose standard deviation over the last
+            {{ useStateStore().currentMultitagBuffer?.length || "NaN" }}/100 samples
+          </div>
+          <pv-button variant="primary" class="mt-1 mb-4 w-fit" @click="resetCurrentBuffer">Reset Samples</pv-button>
+          <pv-table>
+            <template #default>
+              <thead>
+                <tr>
+                  <th class="text-pv-on-surface">X meters</th>
+                  <th class="text-pv-on-surface">Y meters</th>
+                  <th class="text-pv-on-surface">Z meters</th>
+                  <th class="text-pv-on-surface">X Angle &theta;&deg;</th>
+                  <th class="text-pv-on-surface">Y Angle &theta;&deg;</th>
+                  <th class="text-pv-on-surface">Z Angle &theta;&deg;</th>
+                </tr>
+              </thead>
+              <tbody v-show="useStateStore().currentPipelineResults?.multitagResult">
+                <tr>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.x) || []
+                        ).toFixed(5)
+                      }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.y) || []
+                        ).toFixed(5)
+                      }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.z) || []
+                        ).toFixed(5)
+                      }}&nbsp;m
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_x)) || []
+                        ).toFixed(5)
+                      }}&deg;
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_y)) || []
+                        ).toFixed(5)
+                      }}&deg;
+                    </div>
+                  </td>
+                  <td class="text-pv-on-surface text-center">
+                    <div class="cell-inner">
+                      {{
+                        calculateStdDev(
+                          useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_z)) || []
+                        ).toFixed(5)
+                      }}&deg;
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </template>
+          </pv-table>
+        </div>
+      </template>
       <div class="text-pv-on-surface flex flex-col pb-4">
         <div class="m-0 p-0 pr-4 pb-4 text-sm">
-          Multi-tag pose standard deviation over the last
-          {{ useStateStore().currentMultitagBuffer?.length || "NaN" }}/100 samples
+          Single-tag pose standard deviation over the last 100 samples (camera-to-target)
         </div>
-        <pv-button variant="primary" class="mt-1 mb-4 w-fit" @click="resetCurrentBuffer">Reset Samples</pv-button>
+        <pv-button variant="primary" class="mt-1 mb-4 w-fit" @click="resetSingleTagBuffer">Reset Samples</pv-button>
         <pv-table>
           <template #default>
             <thead>
               <tr>
+                <th class="text-pv-on-surface">Fiducial ID</th>
+                <th class="text-pv-on-surface">Samples</th>
                 <th class="text-pv-on-surface">X meters</th>
                 <th class="text-pv-on-surface">Y meters</th>
                 <th class="text-pv-on-surface">Z meters</th>
@@ -293,60 +391,36 @@ const resetCurrentBuffer = () => {
                 <th class="text-pv-on-surface">Z Angle &theta;&deg;</th>
               </tr>
             </thead>
-            <tbody v-show="useStateStore().currentPipelineResults?.multitagResult">
-              <tr>
-                <td class="text-pv-on-surface text-center">
+            <tbody v-show="singleTagStdDevRows.length">
+              <tr v-for="row in singleTagStdDevRows" :key="row.fiducialId" class="text-pv-on-surface">
+                <td class="text-center">
+                  <div class="cell-inner">{{ row.fiducialId }}</div>
+                </td>
+                <td class="text-center">
+                  <div class="cell-inner">{{ row.poses.length }}/100</div>
+                </td>
+                <td class="text-center">
+                  <div class="cell-inner">{{ calculateLinearStdDev(row.poses.map((v) => v.x)).toFixed(5) }}&nbsp;m</div>
+                </td>
+                <td class="text-center">
+                  <div class="cell-inner">{{ calculateLinearStdDev(row.poses.map((v) => v.y)).toFixed(5) }}&nbsp;m</div>
+                </td>
+                <td class="text-center">
+                  <div class="cell-inner">{{ calculateLinearStdDev(row.poses.map((v) => v.z)).toFixed(5) }}&nbsp;m</div>
+                </td>
+                <td class="text-center">
                   <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.x) || []
-                      ).toFixed(5)
-                    }}&nbsp;m
+                    {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_x))).toFixed(5) }}&deg;
                   </div>
                 </td>
-                <td class="text-pv-on-surface text-center">
+                <td class="text-center">
                   <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.y) || []
-                      ).toFixed(5)
-                    }}&nbsp;m
+                    {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_y))).toFixed(5) }}&deg;
                   </div>
                 </td>
-                <td class="text-pv-on-surface text-center">
+                <td class="text-center">
                   <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => v.bestTransform.z) || []
-                      ).toFixed(5)
-                    }}&nbsp;m
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_x)) || []
-                      ).toFixed(5)
-                    }}&deg;
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_y)) || []
-                      ).toFixed(5)
-                    }}&deg;
-                  </div>
-                </td>
-                <td class="text-pv-on-surface text-center">
-                  <div class="cell-inner">
-                    {{
-                      calculateStdDev(
-                        useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_z)) || []
-                      ).toFixed(5)
-                    }}&deg;
+                    {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_z))).toFixed(5) }}&deg;
                   </div>
                 </td>
               </tr>

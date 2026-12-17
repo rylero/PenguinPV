@@ -20,5 +20,7 @@ package org.photonvision.vision.pipeline;
 /** The detector and single-tag pose estimator used by the AprilTag pipeline. */
 public enum FiducialAlgorithm {
     Umich,
-    Aruco
+    Aruco,
+    /** NAPA (https://github.com/zwatx/NAPA), detection only; pose uses the UMich estimator. */
+    Napa
 }

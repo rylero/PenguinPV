@@ -28,6 +28,8 @@ import org.photonvision.common.util.math.MathUtils;
 import org.photonvision.estimation.TargetModel;
 import org.photonvision.targeting.MultiTargetPNPResult;
 import org.photonvision.vision.apriltag.AprilTagFamily;
+import org.photonvision.vision.apriltag.NapaMode;
+import org.photonvision.vision.apriltag.TagExposureMeter;
 import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.FrameThresholdType;
 import org.photonvision.vision.pipe.CVPipe;
@@ -36,6 +38,7 @@ import org.photonvision.vision.pipe.impl.ArucoPoseEstimatorPipe;
 import org.photonvision.vision.pipe.impl.CalculateFPSPipe;
 import org.photonvision.vision.pipe.impl.MultiTargetPNPPipe;
 import org.photonvision.vision.pipe.impl.MultiTargetPNPPipe.MultiTargetPNPPipeParams;
+import org.photonvision.vision.pipe.impl.NapaDetectionPipe;
 import org.photonvision.vision.pipe.impl.PoseEstimatorPipeParams;
 import org.photonvision.vision.pipe.impl.UmichDetectionPipe;
 import org.photonvision.vision.pipe.impl.UmichPoseEstimatorPipe;
@@ -55,6 +58,7 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
 
     private final UmichDetectionPipe umichDetectionPipe = new UmichDetectionPipe();
     private final ArucoDetectionPipe arucoDetectionPipe = new ArucoDetectionPipe();
+    private final NapaDetectionPipe napaDetectionPipe = new NapaDetectionPipe();
     private final UmichPoseEstimatorPipe umichPoseEstimatorPipe = new UmichPoseEstimatorPipe();
     private final ArucoPoseEstimatorPipe arucoPoseEstimatorPipe = new ArucoPoseEstimatorPipe();
     private CVPipe<Frame, List<AprilTagDetection>, AprilTagPipelineSettings> detectionPipe;
@@ -62,6 +66,8 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
             poseEstimatorPipe;
     private final MultiTargetPNPPipe multiTagPNPPipe = new MultiTargetPNPPipe();
     private final CalculateFPSPipe calculateFPSPipe = new CalculateFPSPipe();
+    private List<int[]> lastExposureRois = List.of();
+    private long lastExposureRoiNanos;
 
     private static final FrameThresholdType PROCESSING_TYPE = FrameThresholdType.GREYSCALE;
 
@@ -79,11 +85,15 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
     protected void setPipeParamsImpl() {
         // Sanitize thread count - not supported to have fewer than 1 threads.
         settings.threads = Math.max(1, settings.threads);
+        if (settings.algorithm == FiducialAlgorithm.Napa) {
+            applyNapaMode(settings);
+        }
 
         detectionPipe =
                 switch (settings.algorithm) {
                     case Umich -> umichDetectionPipe;
                     case Aruco -> arucoDetectionPipe;
+                    case Napa -> napaDetectionPipe;
                 };
         detectionPipe.setParams(settings);
 
@@ -99,7 +109,8 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         var tagModel = isTag16h5 ? TargetModel.kAprilTag16h5 : TargetModel.kAprilTag36h11;
         poseEstimatorPipe =
                 switch (settings.algorithm) {
-                    case Umich -> umichPoseEstimatorPipe;
+                    // NAPA only detects; its corners use the UMich pose estimator.
+                    case Umich, Napa -> umichPoseEstimatorPipe;
                     case Aruco -> arucoPoseEstimatorPipe;
                 };
         poseEstimatorPipe.setParams(
@@ -175,8 +186,61 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         }
 
         var fps = calculateFPSPipe.run(null).output;
-        return new CVPipelineResult(
-                frame.sequenceID, pipeNanosElapsed, fps, targetList, multiTagResult, frame);
+        var result =
+                new CVPipelineResult(
+                        frame.sequenceID, pipeNanosElapsed, fps, targetList, multiTagResult, frame);
+        if (settings.tagExposureAssistant) {
+            result.tagExposure = meterTagExposure(frame, detections);
+        }
+        return result;
+    }
+
+    /** Meters tag pixels for the exposure assistant, holding the last ROIs for 2 s without tags. */
+    private TagExposureMeter.Reading meterTagExposure(
+            Frame frame, List<AprilTagDetection> detections) {
+        var gray = frame.processedImage.getMat();
+        List<int[]> rois = new ArrayList<>();
+        for (var detection : detections) {
+            var roi =
+                    TagExposureMeter.roiFromCorners(
+                            detection.getCorners(), gray.cols(), gray.rows());
+            if (roi != null) {
+                rois.add(roi);
+            }
+        }
+        long now = System.nanoTime();
+        boolean liveTags = !rois.isEmpty();
+        if (liveTags) {
+            lastExposureRois = rois;
+            lastExposureRoiNanos = now;
+        } else if (now - lastExposureRoiNanos > 2_000_000_000L) {
+            lastExposureRois = List.of();
+        }
+        return TagExposureMeter.measure(gray, liveTags ? rois : lastExposureRois, liveTags);
+    }
+
+    /** Copies a NAPA preset's values into the settings. Custom leaves the sliders alone. */
+    static void applyNapaMode(AprilTagPipelineSettings settings) {
+        var mode = settings.napaMode;
+        if (mode == null || mode == NapaMode.Upstream) {
+            // Upstream is a legacy value that the DB migration turns into algorithm = Umich.
+            mode = NapaMode.Track32_16;
+            settings.napaMode = mode;
+        }
+        if (mode == NapaMode.Custom) {
+            return;
+        }
+        settings.napaFullMinTagPx = mode.fullMinTagPx;
+        settings.napaCropMinTagPx = mode.cropMinTagPx;
+        settings.napaCropMarginPx = mode.cropMarginPx;
+        settings.napaAcquireEvery = mode.acquireEvery;
+        settings.napaUseCrops = mode.useCrops;
+        settings.napaMaxHamming = mode.maxHamming;
+        settings.napaEmptyFullEvery = 1;
+        settings.napaTrackingFullEvery = 0;
+        settings.napaEmptyAcquireEvery = 0;
+        settings.napaCropExpandPx = 72;
+        settings.napaDropAfterMisses = 0;
     }
 
     private static AprilTagPoseEstimate estimatePoseFromField(
@@ -199,6 +263,7 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
     public void release() {
         umichDetectionPipe.release();
         arucoDetectionPipe.release();
+        napaDetectionPipe.release();
         umichPoseEstimatorPipe.release();
         arucoPoseEstimatorPipe.release();
         multiTagPNPPipe.release();

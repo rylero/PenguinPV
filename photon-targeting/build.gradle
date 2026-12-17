@@ -39,8 +39,13 @@ model {
             sources {
                 c {
                     source {
-                        srcDirs 'src/main/native/cpp', "$buildDir/generated/source/proto/main/cpp", "$buildDir/generated/native/cpp"
+                        srcDirs 'src/main/native/cpp', "$buildDir/generated/source/proto/main/cpp", "$buildDir/generated/native/cpp",
+                                "$rootDir/thirdparty/napa/src/napa_vision/_native"
                         include '**/*.c'
+                    }
+                    exportedHeaders {
+                        srcDirs "$rootDir/thirdparty/napa/src/napa_vision/_native"
+                        include "**/*.h"
                     }
                 }
                 cpp {
@@ -49,7 +54,8 @@ model {
                         include '**/*.cpp', '**/*.cc'
                     }
                     exportedHeaders {
-                        srcDirs 'src/main/native/include', 'src/generated/main/native/include', "$buildDir/generated/source/proto/main/cpp", 'src/generated/main/native/include'
+                        srcDirs 'src/main/native/include', 'src/generated/main/native/include', "$buildDir/generated/source/proto/main/cpp", 'src/generated/main/native/include',
+                                "$rootDir/thirdparty/napa/src/napa_vision/_native"
                         if (project.hasProperty('generatedHeaders')) {
                             srcDir generatedHeaders
                         }
@@ -61,6 +67,19 @@ model {
             binaries.all {
                 it.tasks.withType(CppCompile) {
                     it.dependsOn generateProto
+                }
+                it.tasks.withType(CCompile) {
+                    // NAPA is C99 with optional SIMD; don't fail the Photon build on its warnings.
+                    if (it.toolChain instanceof GccCompatibleToolChain) {
+                        it.compilerArgs.addAll([
+                            "-std=c11",
+                            "-Wno-error",
+                            "-Wno-unused-function"
+                        ])
+                    }
+                }
+                if (it.toolChain instanceof GccCompatibleToolChain) {
+                    it.linker.args << "-lm"
                 }
                 if (it.targetPlatform.name == nativeUtils.wpi.platforms.systemcore) {
                     nativeUtils.useRequiredLibrary(it, "mrclib_sconly")
@@ -88,6 +107,10 @@ model {
                     source {
                         srcDirs 'src/main/native/jni'
                         include '**/*.cpp', '**/*.cc'
+                    }
+                    exportedHeaders {
+                        srcDirs "$rootDir/thirdparty/napa/src/napa_vision/_native"
+                        include "**/*.h"
                     }
                 }
             }

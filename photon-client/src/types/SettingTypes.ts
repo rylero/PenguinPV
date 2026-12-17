@@ -103,10 +103,19 @@ export interface PVFileCameraInfo extends PVCameraInfoBase {
 
 export type PVCameraInfo = PVUsbCameraInfo | PVCSICameraInfo | PVFileCameraInfo;
 
+export interface CameraKitHint {
+  uniquePath: string;
+  kitName: string;
+  calCount: number;
+  serial: string;
+}
+
 export interface VsmState {
   disabledConfigs: WebsocketCameraSettingsUpdate[];
   allConnectedCameras: PVCameraInfo[];
   completelyBrokenCameraUniquePaths: string[];
+  kitHints?: CameraKitHint[];
+  kits?: CameraKitHint[];
 }
 
 export interface LightingSettings {
@@ -231,11 +240,30 @@ export interface QuirkyCamera {
   quirks: Record<ValidQuirks, boolean>;
 }
 
+export interface LightingPreset {
+  name: string;
+  cameraAutoExposure: boolean;
+  cameraExposureRaw: number;
+  cameraBrightness: number;
+  cameraGain: number;
+  cameraRedGain: number;
+  cameraBlueGain: number;
+  cameraAutoWhiteBalance: boolean;
+  cameraWhiteBalanceTemp: number;
+  tagExposureAssistant: boolean;
+  tagExposureMaxRaw: number;
+}
+
 export interface UiCameraConfiguration {
   cameraPath: string;
 
   nickname: string;
   uniqueName: string;
+  kitName?: string;
+  kitSerial?: string;
+  kitCalCount?: number;
+  lightingPresets?: LightingPreset[];
+  selectedLightingPreset?: string;
 
   fov: {
     value: number;
@@ -270,6 +298,14 @@ export interface UiCameraConfiguration {
   isConnected: boolean;
   hasConnected: boolean;
   mismatch: boolean;
+
+  camMountCalibrated?: boolean;
+  camX?: number;
+  camY?: number;
+  camZ?: number;
+  camRoll?: number;
+  camPitch?: number;
+  camYaw?: number;
 }
 
 export interface CameraSettingsChangeRequest {
@@ -432,6 +468,11 @@ export const PlaceholderCameraSettings: UiCameraConfiguration = reactive({
     path: "/dev/foobar",
     uniquePath: "/dev/foobar2"
   },
+  kitName: "",
+  kitSerial: "",
+  kitCalCount: 0,
+  lightingPresets: [],
+  selectedLightingPreset: "",
   fpsLimit: -1,
   isEnabled: true,
   isConnected: true,

@@ -26,6 +26,7 @@ import org.photonvision.common.dataflow.CVPipelineResultConsumer;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.networktables.NTTopicSet;
+import org.photonvision.common.util.PhotonMetricsLog;
 import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 import org.photonvision.vision.pipeline.result.CalibrationPipelineResult;
@@ -57,6 +58,7 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
     NTDataChangeListener isEnabledListener;
     private final Consumer<Boolean> isEnabledConsumer;
     private final BooleanSupplier enabledSupplier;
+    private String cameraNickname;
 
     public NTDataPublisher(
             String cameraNickname,
@@ -179,6 +181,7 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
     }
 
     public void updateCameraNickname(String newCameraNickname) {
+        this.cameraNickname = newCameraNickname;
         removeEntries();
         ts.subTable = rootTable.getSubTable(newCameraNickname);
         updateEntries();
@@ -267,5 +270,7 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
 
         // TODO...nt4... is this needed?
         rootTable.getInstance().flush();
+
+        PhotonMetricsLog.sample(cameraNickname, acceptedResult);
     }
 }

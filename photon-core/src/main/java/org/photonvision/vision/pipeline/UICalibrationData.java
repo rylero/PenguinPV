@@ -37,6 +37,10 @@ public class UICalibrationData {
     // snapshot and the user should hold still
     public Boolean movedFarEnough = null;
 
+    public java.util.List<String> coverageFilled = java.util.List.of();
+    public java.util.List<String> coverageNeeded = java.util.List.of();
+    public double coveragePct = 0;
+
     public UICalibrationData() {}
 
     public UICalibrationData(
@@ -51,6 +55,38 @@ public class UICalibrationData {
             TagFamily tagFamily,
             boolean autoCalibrate,
             Boolean movedFarEnough) {
+        this(
+                count,
+                videoModeIndex,
+                squareSizeMeters,
+                markerSizeMeters,
+                patternWidth,
+                patternHeight,
+                boardType,
+                useOldPattern,
+                tagFamily,
+                autoCalibrate,
+                movedFarEnough,
+                java.util.List.of(),
+                java.util.List.of(),
+                0);
+    }
+
+    public UICalibrationData(
+            int count,
+            int videoModeIndex,
+            double squareSizeMeters,
+            double markerSizeMeters,
+            int patternWidth,
+            int patternHeight,
+            BoardType boardType,
+            boolean useOldPattern,
+            TagFamily tagFamily,
+            boolean autoCalibrate,
+            Boolean movedFarEnough,
+            java.util.List<String> coverageFilled,
+            java.util.List<String> coverageNeeded,
+            double coveragePct) {
         this.count = count;
         this.videoModeIndex = videoModeIndex;
         this.squareSizeMeters = squareSizeMeters;
@@ -62,6 +98,9 @@ public class UICalibrationData {
         this.tagFamily = tagFamily;
         this.autoCalibrate = autoCalibrate;
         this.movedFarEnough = movedFarEnough;
+        this.coverageFilled = coverageFilled != null ? coverageFilled : java.util.List.of();
+        this.coverageNeeded = coverageNeeded != null ? coverageNeeded : java.util.List.of();
+        this.coveragePct = coveragePct;
     }
 
     @Json

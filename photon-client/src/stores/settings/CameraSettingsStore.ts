@@ -108,6 +108,11 @@ export const useCameraSettingsStore = defineStore("cameraSettings", {
           cameraPath: d.cameraPath,
           nickname: d.nickname,
           uniqueName: d.uniqueName,
+          kitName: d.kitName,
+          kitSerial: d.kitSerial,
+          kitCalCount: d.kitCalCount,
+          lightingPresets: d.lightingPresets || [],
+          selectedLightingPreset: d.selectedLightingPreset || "",
           fov: {
             value: d.fov,
             managedByVendor: !d.isFovConfigurable
@@ -145,7 +150,14 @@ export const useCameraSettingsStore = defineStore("cameraSettings", {
           isEnabled: d.isEnabled,
           isConnected: d.isConnected,
           hasConnected: d.hasConnected,
-          mismatch: d.mismatch
+          mismatch: d.mismatch,
+          camMountCalibrated: d.camMountCalibrated,
+          camX: d.camX,
+          camY: d.camY,
+          camZ: d.camZ,
+          camRoll: d.camRoll,
+          camPitch: d.camPitch,
+          camYaw: d.camYaw
         };
         return acc;
       }, {});
@@ -359,6 +371,28 @@ export const useCameraSettingsStore = defineStore("cameraSettings", {
         this.currentCameraSettings.nickname = newName;
       }
       return axios.post("settings/camera/setNickname", payload);
+    },
+    changeCameraKitName(kitName: string, cameraUniqueName: string = useStateStore().currentCameraUniqueName) {
+      this.cameras[cameraUniqueName].kitName = kitName;
+      return axios.post("/settings/camera/setKitName", {
+        kitName,
+        cameraUniqueName
+      });
+    },
+    addLightingPreset(name: string, cameraUniqueName: string = useStateStore().currentCameraUniqueName) {
+      return axios.post("/settings/camera/lightingPreset", {
+        cameraUniqueName,
+        action: "add",
+        name
+      });
+    },
+    selectLightingPreset(name: string, cameraUniqueName: string = useStateStore().currentCameraUniqueName) {
+      this.cameras[cameraUniqueName].selectedLightingPreset = name;
+      return axios.post("/settings/camera/lightingPreset", {
+        cameraUniqueName,
+        action: "select",
+        name
+      });
     },
     /**
      * Start the 3D calibration process for the provided camera.
