@@ -68,15 +68,18 @@ public class CameraConfiguration {
     public double FOV = 70;
     public List<CameraCalibrationCoefficients> calibrations = new ArrayList<>();
 
-    /** Robot-to-camera transform from mount calibration (meters / radians, WPILib NWU). */
+    /**
+     * Robot-to-camera transform from mount calibration (meters / radians, WPILib NWU). Not named
+     * camX..camYaw: legacy configs use camPitch for an unrelated Rotation2d.
+     */
     public boolean camMountCalibrated = false;
 
-    public double camX = 0;
-    public double camY = 0;
-    public double camZ = 0;
-    public double camRoll = 0;
-    public double camPitch = 0;
-    public double camYaw = 0;
+    public double mountX = 0;
+    public double mountY = 0;
+    public double mountZ = 0;
+    public double mountRoll = 0;
+    public double mountPitch = 0;
+    public double mountYaw = 0;
     public int currentPipelineIndex = 0;
 
     public int streamIndex = 0; // 0 index means ports [1181, 1182], 1 means [1183, 1184], etc...
@@ -276,12 +279,12 @@ public class CameraConfiguration {
                         .map(CameraCalibrationCoefficients::cloneWithoutObservations)
                         .toList();
         ret.camMountCalibrated = camMountCalibrated;
-        ret.camX = camX;
-        ret.camY = camY;
-        ret.camZ = camZ;
-        ret.camRoll = camRoll;
-        ret.camPitch = camPitch;
-        ret.camYaw = camYaw;
+        ret.camX = mountX;
+        ret.camY = mountY;
+        ret.camZ = mountZ;
+        ret.camRoll = mountRoll;
+        ret.camPitch = mountPitch;
+        ret.camYaw = mountYaw;
 
         return ret;
     }

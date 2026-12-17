@@ -907,12 +907,12 @@ public class VisionModule implements AutoCloseable {
         ret.hasConnected = visionSource.getFrameProvider().hasConnected();
 
         ret.camMountCalibrated = config.camMountCalibrated;
-        ret.camX = config.camX;
-        ret.camY = config.camY;
-        ret.camZ = config.camZ;
-        ret.camRoll = config.camRoll;
-        ret.camPitch = config.camPitch;
-        ret.camYaw = config.camYaw;
+        ret.camX = config.mountX;
+        ret.camY = config.mountY;
+        ret.camZ = config.mountZ;
+        ret.camRoll = config.mountRoll;
+        ret.camPitch = config.mountPitch;
+        ret.camYaw = config.mountYaw;
 
         return ret;
     }
@@ -1163,15 +1163,15 @@ public class VisionModule implements AutoCloseable {
         var cfg = getCameraConfiguration();
         if (!cfg.camMountCalibrated) return null;
         var dto = new CameraMountCalibrator.PoseDto();
-        dto.x = cfg.camX;
-        dto.y = cfg.camY;
-        dto.z = cfg.camZ;
-        dto.roll = cfg.camRoll;
-        dto.pitch = cfg.camPitch;
-        dto.yaw = cfg.camYaw;
-        dto.rollDeg = Math.toDegrees(cfg.camRoll);
-        dto.pitchDeg = Math.toDegrees(cfg.camPitch);
-        dto.yawDeg = Math.toDegrees(cfg.camYaw);
+        dto.x = cfg.mountX;
+        dto.y = cfg.mountY;
+        dto.z = cfg.mountZ;
+        dto.roll = cfg.mountRoll;
+        dto.pitch = cfg.mountPitch;
+        dto.yaw = cfg.mountYaw;
+        dto.rollDeg = Math.toDegrees(cfg.mountRoll);
+        dto.pitchDeg = Math.toDegrees(cfg.mountPitch);
+        dto.yawDeg = Math.toDegrees(cfg.mountYaw);
         return dto;
     }
 
@@ -1248,12 +1248,12 @@ public class VisionModule implements AutoCloseable {
         var pose = mean.get();
         var cfg = getCameraConfiguration();
         cfg.camMountCalibrated = true;
-        cfg.camX = pose.x;
-        cfg.camY = pose.y;
-        cfg.camZ = pose.z;
-        cfg.camRoll = pose.roll;
-        cfg.camPitch = pose.pitch;
-        cfg.camYaw = pose.yaw;
+        cfg.mountX = pose.x;
+        cfg.mountY = pose.y;
+        cfg.mountZ = pose.z;
+        cfg.mountRoll = pose.roll;
+        cfg.mountPitch = pose.pitch;
+        cfg.mountYaw = pose.yaw;
         saveAndBroadcastAll();
         var status = getMountStatus();
         status.message =
@@ -1264,8 +1264,8 @@ public class VisionModule implements AutoCloseable {
     public CameraMountCalibrator.Status clearSavedMount() {
         var cfg = getCameraConfiguration();
         cfg.camMountCalibrated = false;
-        cfg.camX = cfg.camY = cfg.camZ = 0;
-        cfg.camRoll = cfg.camPitch = cfg.camYaw = 0;
+        cfg.mountX = cfg.mountY = cfg.mountZ = 0;
+        cfg.mountRoll = cfg.mountPitch = cfg.mountYaw = 0;
         saveAndBroadcastAll();
         var status = getMountStatus();
         status.message = "Deleted saved camera mount for this camera.";

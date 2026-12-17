@@ -175,23 +175,35 @@ public class CameraMountCalibrator {
 
     /** {@code robotToCamera} such that {@code fieldToRobot.plus(robotToCamera) = fieldToCamera}. */
     public static Transform3d robotToCamera(Transform3d cameraToTarget, Layout layout) {
-        Pose3d tagToRobot = tagRelativeRobotPose(layout);
-        Pose3d tagToCamera = new Pose3d().plus(cameraToTarget.inverse());
-        Transform3d robotToCamera = tagToCamera.minus(tagToRobot);
-        // PnP's ambiguous / wrong-winding solution looks 180° about camera Y: lens into the
-        // robot and pitched up when the camera actually looks out and down. Keep translation
-        // and flip that rotation so +X of the camera agrees with +X of the robot.
-        Translation3d cameraForward =
-                new Translation3d(1.0, 0.0, 0.0).rotateBy(robotToCamera.getRotation());
-        if (cameraForward.getX() < 0.0) {
-            robotToCamera =
+        Transform3d robotToCamera = robotToCameraUnchecked(cameraToTarget, layout);
+        // PnP's ambiguous / wrong-winding solution has the tag turned 180° about its own Y axis,
+        // so the camera appears to look into the robot. The tag's position in the camera frame
+        // is still right; only its orientation is wrong. Flip the tag rotation before inverting,
+        // so the camera's translation is recomputed rather than carried over from the bad solve.
+        if (looksBackward(robotToCamera)) {
+            var flippedTarget =
                     new Transform3d(
-                            robotToCamera.getTranslation(),
-                            robotToCamera
-                                    .getRotation()
-                                    .rotateBy(new Rotation3d(0.0, Math.PI, 0.0)));
+                            cameraToTarget.getTranslation(),
+                            new Rotation3d(0.0, Math.PI, 0.0)
+                                    .rotateBy(cameraToTarget.getRotation()));
+            var corrected = robotToCameraUnchecked(flippedTarget, layout);
+            if (!looksBackward(corrected)) {
+                robotToCamera = corrected;
+            }
         }
         return robotToCamera;
+    }
+
+    private static Transform3d robotToCameraUnchecked(
+            Transform3d cameraToTarget, Layout layout) {
+        Pose3d tagToRobot = tagRelativeRobotPose(layout);
+        Pose3d tagToCamera = new Pose3d().plus(cameraToTarget.inverse());
+        return tagToCamera.minus(tagToRobot);
+    }
+
+    private static boolean looksBackward(Transform3d robotToCamera) {
+        return new Translation3d(1.0, 0.0, 0.0).rotateBy(robotToCamera.getRotation()).getX()
+                < 0.0;
     }
 
     public static PoseDto toDto(int tagId, Transform3d robotToCamera) {

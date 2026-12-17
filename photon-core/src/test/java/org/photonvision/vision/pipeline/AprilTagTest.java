@@ -186,6 +186,8 @@ public class AprilTagTest {
             pipeline.getSettings().solvePNPEnabled = true;
             pipeline.getSettings().cornerDetectionAccuracyPercentage = 4;
             pipeline.getSettings().cornerDetectionUseConvexHulls = true;
+            // PenguinPV defaults to NAPA; this stress test checks UMich's target cap.
+            pipeline.getSettings().algorithm = FiducialAlgorithm.Umich;
             pipeline.getSettings().tagFamily = AprilTagFamily.kTag36h11;
             pipeline.getSettings().outputMaximumTargets = 3; // bogus
 

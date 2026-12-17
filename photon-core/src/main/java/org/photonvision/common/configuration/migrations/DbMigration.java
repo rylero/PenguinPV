@@ -20,6 +20,7 @@ package org.photonvision.common.configuration.migrations;
 import io.avaje.json.JsonException;
 import io.avaje.json.node.JsonArray;
 import io.avaje.json.node.JsonNode;
+import io.avaje.json.node.JsonNumber;
 import io.avaje.json.node.JsonObject;
 import io.avaje.jsonb.Jsonb;
 import java.io.UncheckedIOException;
@@ -46,6 +47,23 @@ public class DbMigration {
 
         public static final String CAM_UNIQUE_NAME = "unique_name";
         public static final String CAM_CONTENTS = "contents";
+    }
+
+    private static void writeCameraConfig(
+            java.sql.Connection conn, String uniqueName, JsonObject configJson)
+            throws MigrationException {
+        var sqlString = "REPLACE INTO cameras (unique_name, contents) VALUES (?, ?);";
+        try (var statement = conn.prepareStatement(sqlString)) {
+            statement.setString(1, uniqueName);
+            statement.setString(2, Jsonb.instance().type(JsonObject.class).toJson(configJson));
+            statement.executeUpdate();
+        } catch (JsonException | UncheckedIOException e) {
+            throw new MigrationException(
+                    "Cannot serialize migrated JSON to database for " + uniqueName, e);
+        } catch (SQLException e) {
+            throw new MigrationException(
+                    "Exception thrown writing migrated JSON to database for " + uniqueName, e);
+        }
     }
 
     public static final MigrationManager getMigration() {
@@ -471,13 +489,31 @@ public class DbMigration {
                     }
 
                     configJson = configJson.copy(); // Make the config mutable
+                    boolean modified = false;
+
+                    // PenguinPV: NAPA builds stored the mount calibration as numeric camX..camYaw.
+                    // Those names collide with legacy PhotonVision keys (camPitch was a Rotation2d
+                    // object), so the fields are now mountX..mountYaw. Carry numeric values over.
+                    for (String axis : List.of("X", "Y", "Z", "Roll", "Pitch", "Yaw")) {
+                        if (!configJson.containsKey("cam" + axis)
+                                || configJson.containsKey("mount" + axis)) {
+                            continue;
+                        }
+                        var old = configJson.get("cam" + axis);
+                        if (old instanceof JsonNumber) {
+                            configJson.add("mount" + axis, old);
+                            modified = true;
+                        }
+                    }
 
                     if (!configJson.containsKey("pipelineSettings")) {
+                        if (modified) {
+                            writeCameraConfig(conn, uniqueName, configJson);
+                        }
                         continue;
                     }
 
                     JsonArray pipelineSettings = (JsonArray) configJson.get("pipelineSettings");
-                    boolean modified = false;
 
                     for (JsonNode pipelineNode : pipelineSettings.elements()) {
                         if (!(pipelineNode instanceof JsonObject)) {
@@ -522,23 +558,7 @@ public class DbMigration {
                     }
 
                     if (modified) {
-                        var sqlString =
-                                "REPLACE INTO cameras (unique_name, contents) VALUES (?, ?);";
-                        try (var statement = conn.prepareStatement(sqlString)) {
-                            statement.setString(1, uniqueName);
-                            statement.setString(
-                                    2, Jsonb.instance().type(JsonObject.class).toJson(configJson));
-                            statement.executeUpdate();
-                        } catch (JsonException | UncheckedIOException e) {
-                            throw new MigrationException(
-                                    "Cannot serialize migrated JSON to database for " + uniqueName,
-                                    e);
-                        } catch (SQLException e) {
-                            throw new MigrationException(
-                                    "Exception thrown writing migrated JSON to database for "
-                                            + uniqueName,
-                                    e);
-                        }
+                        writeCameraConfig(conn, uniqueName, configJson);
                     }
                 }
             };
