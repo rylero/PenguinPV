@@ -29,6 +29,14 @@ public class Frame implements Releasable {
     public final long sequenceID;
     public final long timestampNanos;
 
+    /**
+     * True if {@link #timestampNanos} is a robot (simulation) timestamp supplied by the frame
+     * source, rather than a wpi::nt::Now timestamp taken on this coprocessor. Such timestamps are
+     * already in the robot's timebase and must not be time-sync corrected. Frames with this flag
+     * set must also be processed in order, with none skipped and no wall-clock rate limiting.
+     */
+    public final boolean robotTimebase;
+
     // Frame should at _least_ contain the thresholded frame, and sometimes the color image
     public final CVMat colorImage;
     public final CVMat processedImage;
@@ -43,7 +51,19 @@ public class Frame implements Releasable {
             FrameThresholdType type,
             long timestampNanos,
             FrameStaticProperties frameStaticProperties) {
+        this(sequenceID, color, processed, type, timestampNanos, false, frameStaticProperties);
+    }
+
+    public Frame(
+            long sequenceID,
+            CVMat color,
+            CVMat processed,
+            FrameThresholdType type,
+            long timestampNanos,
+            boolean robotTimebase,
+            FrameStaticProperties frameStaticProperties) {
         this.sequenceID = sequenceID;
+        this.robotTimebase = robotTimebase;
         this.colorImage = color;
         this.processedImage = processed;
         this.type = type;

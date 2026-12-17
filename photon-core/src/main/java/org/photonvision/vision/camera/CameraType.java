@@ -20,5 +20,6 @@ package org.photonvision.vision.camera;
 public enum CameraType {
     UsbCamera,
     ZeroCopyPicam,
-    FileCamera // special case for File-based vision sources
+    FileCamera, // special case for File-based vision sources
+    SimStream // MJPEG-over-HTTP stream from a robot simulation; see docs/sim-stream-camera.md
 }

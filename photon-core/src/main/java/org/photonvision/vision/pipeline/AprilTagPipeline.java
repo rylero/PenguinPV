@@ -95,7 +95,16 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
                     case Aruco -> arucoDetectionPipe;
                     case Napa -> napaDetectionPipe;
                 };
-        detectionPipe.setParams(settings);
+        if (deterministicMode && settings.threads != 1) {
+            // With several detector threads, detections that share a tag ID come out in a
+            // run-dependent order. Lockstep simulation needs identical results run to run, so
+            // detect single-threaded without changing the saved settings.
+            var singleThreaded = (AprilTagPipelineSettings) settings.clone();
+            singleThreaded.threads = 1;
+            detectionPipe.setParams(singleThreaded);
+        } else {
+            detectionPipe.setParams(settings);
+        }
 
         var calibration = frameStaticProperties.cameraCalibration;
         var cameraMatrix = calibration == null ? null : calibration.getCameraIntrinsicsMat();

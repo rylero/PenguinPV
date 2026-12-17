@@ -202,16 +202,32 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
                             List.of(),
                             result.inputAndOutputFrame);
         else acceptedResult = result;
-        var offsetNanos = NetworkTablesManager.getInstance().getOffset();
+        long captureNanos;
+        long publishNanos;
+        long timeSinceLastPong;
+        if (result.isCaptureTimestampRobotTime()) {
+            // Simulation lockstep: the capture timestamp is the robot's own simulated time, so it
+            // is published verbatim (no time sync offset), and publish time == capture time so
+            // the result doesn't depend on how long processing took in wall time. Time sync is
+            // meaningless here, so report a fresh pong to keep photonlib's time sync alert quiet.
+            captureNanos = result.getImageCaptureTimestampNanos();
+            publishNanos = captureNanos;
+            timeSinceLastPong = 0;
+        } else {
+            // Transform the metadata timestamps from the local wpi::nt::Now timebase to the Time
+            // Sync Server's timebase. Timestamps are published in nanoseconds.
+            var offsetNanos = NetworkTablesManager.getInstance().getOffset();
+            captureNanos = result.getImageCaptureTimestampNanos() + offsetNanos;
+            publishNanos = NetworkTablesJNI.now() + offsetNanos;
+            timeSinceLastPong = NetworkTablesManager.getInstance().getTimeSinceLastPong();
+        }
 
-        // Transform the metadata timestamps from the local wpi::nt::Now timebase to the Time Sync
-        // Server's timebase. Timestamps are published in nanoseconds.
         var simplified =
                 new PhotonPipelineResult(
                         acceptedResult.sequenceID,
-                        result.getImageCaptureTimestampNanos() + offsetNanos,
-                        NetworkTablesJNI.now() + offsetNanos,
-                        NetworkTablesManager.getInstance().getTimeSinceLastPong(),
+                        captureNanos,
+                        publishNanos,
+                        timeSinceLastPong,
                         TrackedTarget.simpleFromTrackedTargets(acceptedResult.targets),
                         acceptedResult.multiTagResult);
 
@@ -268,7 +284,8 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
 
         ts.heartbeatPublisher.set(acceptedResult.sequenceID);
 
-        // TODO...nt4... is this needed?
+        // Flush so the result goes out now rather than at the next periodic NT update. The sim
+        // stream lockstep protocol relies on this (see docs/sim-stream-camera.md).
         rootTable.getInstance().flush();
 
         PhotonMetricsLog.sample(cameraNickname, acceptedResult);

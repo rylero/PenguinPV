@@ -33,12 +33,27 @@ public abstract class CpuImageProcessor extends FrameProvider {
         CVMat colorImage;
         FrameStaticProperties staticProps;
         long captureTimestamp;
+        // See Frame#robotTimebase
+        boolean robotTimebase = false;
+        // If non-negative, used as the frame's sequence ID instead of the provider's counter
+        long sequenceIdOverride = -1;
 
         public CapturedFrame(
                 CVMat colorImage, FrameStaticProperties staticProps, long captureTimestampNanos) {
             this.colorImage = colorImage;
             this.staticProps = staticProps;
             this.captureTimestamp = captureTimestampNanos;
+        }
+
+        public CapturedFrame(
+                CVMat colorImage,
+                FrameStaticProperties staticProps,
+                long captureTimestampNanos,
+                boolean robotTimebase,
+                long sequenceIdOverride) {
+            this(colorImage, staticProps, captureTimestampNanos);
+            this.robotTimebase = robotTimebase;
+            this.sequenceIdOverride = sequenceIdOverride;
         }
     }
 
@@ -89,16 +104,17 @@ public abstract class CpuImageProcessor extends FrameProvider {
 
             ++sequenceID;
         } else {
-            System.out.println("Input was empty!");
+            if (shouldPublishEmptyResults()) System.out.println("Input was empty!");
             outputMat = new CVMat();
         }
 
         return new Frame(
-                sequenceID,
+                input.sequenceIdOverride >= 0 ? input.sequenceIdOverride : sequenceID,
                 input.colorImage,
                 outputMat,
                 m_processType,
                 input.captureTimestamp,
+                input.robotTimebase,
                 input.staticProps != null
                         ? input.staticProps.rotate(m_rImagePipe.getParams().rotation())
                         : input.staticProps);

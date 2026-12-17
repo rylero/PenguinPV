@@ -17,10 +17,14 @@
 
 package org.photonvision;
 
+import io.avaje.jsonb.Jsonb;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import org.opencv.core.Size;
@@ -48,6 +52,7 @@ import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.calibration.CameraLensModel;
 import org.photonvision.vision.calibration.JsonMatOfDouble;
 import org.photonvision.vision.camera.PVCameraInfo;
+import org.photonvision.vision.camera.SimStreamCameraSetup;
 import org.photonvision.vision.frame.FrameDivisor;
 import org.photonvision.vision.opencv.CVMat;
 import org.photonvision.vision.pipeline.AprilTagPipelineSettings;
@@ -55,6 +60,7 @@ import org.photonvision.vision.pipeline.CVPipelineSettings;
 import org.photonvision.vision.pipeline.PipelineProfiler;
 import org.photonvision.vision.processes.VisionSourceManager;
 import org.photonvision.vision.target.TargetModel;
+import org.wpilib.fields.Field;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Rotation2d;
 import picocli.CommandLine;
@@ -102,6 +108,36 @@ public class Main implements Callable<Integer> {
             names = {"-p", "--platform"},
             description = "Specify platform override, based on Platform enum")
     private Optional<Platform> platform;
+
+    @Option(
+            names = {"--sim-camera"},
+            paramLabel = "<nickname>=<url>",
+            description =
+                    "Add (or update) a camera fed by a robot simulation's MJPEG stream. Repeatable."
+                            + " See docs/sim-stream-camera.md")
+    private List<String> simCameras = new ArrayList<>();
+
+    @Option(
+            names = {"--sim-camera-calibration"},
+            paramLabel = "<nickname>=<calibration>",
+            description =
+                    "Calibration for a --sim-camera: a PhotonVision calibration .json file, or"
+                            + " <width>x<height>:<fx>,<fy>,<cx>,<cy>[:<d0>,<d1>,...]. Repeatable.")
+    private List<String> simCameraCalibrations = new ArrayList<>();
+
+    @Option(
+            names = {"--field-layout"},
+            paramLabel = "<path>",
+            description = "Use this AprilTag field layout JSON (same format as the UI upload)")
+    private Optional<Path> fieldLayout = Optional.empty();
+
+    @Option(
+            names = {"--nt-server"},
+            paramLabel = "<address>",
+            description =
+                    "Connect to this NetworkTables server (team number, IP or hostname) instead of"
+                            + " the saved setting, e.g. 127.0.0.1 for a local robot simulation")
+    private Optional<String> ntServer = Optional.empty();
 
     private static void addTestModeSources() {
         ConfigProvider.getInstance().load();
@@ -290,8 +326,65 @@ public class Main implements Callable<Integer> {
         // Add CSCore->Photon logger
         PvCSCoreLogger.getInstance();
 
+        // Parse sim camera flags up front so a typo fails fast instead of half-starting
+        List<SimStreamCameraSetup.CameraSpec> simCameraSpecs;
+        Map<String, CameraCalibrationCoefficients> simCalibrations = new HashMap<>();
+        Field overrideField = null;
+        try {
+            simCameraSpecs =
+                    simCameras.stream().map(SimStreamCameraSetup.CameraSpec::parse).toList();
+            for (var spec : simCameraCalibrations) {
+                var entry = SimStreamCameraSetup.parseCalibrationSpec(spec);
+                if (simCameraSpecs.stream().noneMatch(c -> c.nickname().equals(entry.getKey()))) {
+                    throw new IllegalArgumentException(
+                            "--sim-camera-calibration for unknown sim camera '"
+                                    + entry.getKey()
+                                    + "'");
+                }
+                simCalibrations.put(entry.getKey(), entry.getValue());
+            }
+            if (fieldLayout.isPresent()) {
+                overrideField =
+                        Jsonb.instance()
+                                .type(Field.class)
+                                .fromJson(Files.readString(fieldLayout.get()));
+            }
+        } catch (Exception e) {
+            logger.error("Invalid sim/field command line options: " + e.getMessage(), e);
+            return 1;
+        }
+
         logger.debug("Loading ConfigProvider...");
         ConfigProvider.getInstance().load(); // init config manager
+
+        if (overrideField != null) {
+            logger.info("Using field layout from " + fieldLayout.get());
+            ConfigProvider.getInstance().getConfig().setFieldLayout(overrideField);
+        }
+        if (ntServer.isPresent()) {
+            logger.info("Using NetworkTables server " + ntServer.get());
+            var netConf = ConfigProvider.getInstance().getConfig().getNetworkConfig();
+            netConf.ntServerAddress = ntServer.get();
+            netConf.runNTServer = false;
+        }
+        for (var spec : simCameraSpecs) {
+            var existing =
+                    ConfigProvider.getInstance()
+                            .getConfig()
+                            .getCameraConfigurations()
+                            .get(spec.nickname());
+            var camConf =
+                    SimStreamCameraSetup.createOrUpdate(
+                            existing, spec, simCalibrations.get(spec.nickname()));
+            logger.info(
+                    (existing == null ? "Created" : "Updated")
+                            + " sim camera '"
+                            + spec.nickname()
+                            + "' -> "
+                            + spec.url());
+            ConfigProvider.getInstance().addCameraConfiguration(camConf);
+        }
+
         ConfigProvider.getInstance().requestSave();
 
         logger.info("Loading ML models...");

@@ -30,6 +30,13 @@ public abstract class CVPipeline<R extends CVPipelineResult, S extends CVPipelin
     protected FrameStaticProperties frameStaticProperties;
     protected QuirkyCamera cameraQuirks;
 
+    /**
+     * True while processing a robot-timebase (simulation lockstep) frame. Pipelines must then give
+     * bit-identical results for identical input, e.g. by avoiding nondeterministic multithreading.
+     * See Frame#robotTimebase.
+     */
+    protected boolean deterministicMode = false;
+
     private final FrameThresholdType thresholdType;
 
     // So releaseable doesn't keep track of if we double-free something. so (ew) remember that here
@@ -71,6 +78,7 @@ public abstract class CVPipeline<R extends CVPipelineResult, S extends CVPipelin
         if (settings == null) {
             throw new RuntimeException("No settings provided for pipeline!");
         }
+        deterministicMode = frame.robotTimebase;
         setPipeParams(frame.frameStaticProperties, settings, cameraQuirks);
 
         // if (frame.image.getMat().empty()) {
@@ -80,6 +88,7 @@ public abstract class CVPipeline<R extends CVPipelineResult, S extends CVPipelin
         R result = process(frame, settings);
 
         result.setImageCaptureTimestampNanos(frame.timestampNanos);
+        result.setCaptureTimestampIsRobotTime(frame.robotTimebase);
 
         return result;
     }

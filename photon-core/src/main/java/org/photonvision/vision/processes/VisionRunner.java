@@ -257,9 +257,30 @@ public class VisionRunner implements AutoCloseable {
                 // Still feed with blank frames just dont run any pipelines
 
                 frame.release();
-                pipelineResultConsumer.accept(new CVPipelineResult(0l, 0, 0, null, new Frame()));
-            } else if (pipeline == pipelineSupplier.get()) {
+                if (frameSupplier.shouldPublishEmptyResults()) {
+                    pipelineResultConsumer.accept(
+                            new CVPipelineResult(0l, 0, 0, null, new Frame()));
+                }
+            } else if (frame.robotTimebase || pipeline == pipelineSupplier.get()) {
+                // Robot-timebase (simulation lockstep) frames must each produce exactly one
+                // result, so they are never dropped because the pipeline changed mid-grab.
+                // Pipelines check the frame's threshold type themselves.
+                if (frame.robotTimebase && pipeline != pipelineSupplier.get()) {
+                    pipeline = pipelineSupplier.get();
+                }
+
                 if (!enabledSupplier.get()) {
+                    if (frame.robotTimebase) {
+                        // Answer the frame with an empty result carrying its timestamp, so a
+                        // lockstepped robot simulation doesn't stall
+                        var emptyResult =
+                                new CVPipelineResult(frame.sequenceID, 0, 0, null, (Frame) null);
+                        emptyResult.setImageCaptureTimestampNanos(frame.timestampNanos);
+                        emptyResult.setCaptureTimestampIsRobotTime(true);
+                        frame.release();
+                        pipelineResultConsumer.accept(emptyResult);
+                        continue;
+                    }
                     // If we are skipping processing due to the camera being disabled, we still want
                     // to send a result with the new frame and settings, just with a null pipeline
                     // result
@@ -277,7 +298,10 @@ public class VisionRunner implements AutoCloseable {
 
                 // If we have an FPS limit, check if it's 0, in which case we skip processing and
                 // just send a blank frame, otherwise we sleep until the next tick
-                waitUntilNextTick(start);
+                // Robot-timebase frames are paced by the robot simulation, never by wall time
+                if (!frame.robotTimebase) {
+                    waitUntilNextTick(start);
+                }
                 try {
                     var pipelineResult = pipeline.run(frame, cameraQuirks);
                     try {

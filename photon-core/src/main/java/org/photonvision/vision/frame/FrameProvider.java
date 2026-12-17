@@ -70,4 +70,14 @@ public abstract class FrameProvider implements Supplier<Frame>, Releasable {
 
     /** Ask the camera to block for new frames (true) or use latest available (false) */
     public abstract void requestBlockForFrames(boolean blockForFrames);
+
+    /**
+     * Whether the vision runner should publish an empty result when this provider returns an empty
+     * frame (e.g. on a frame-wait timeout). Providers whose consumers match results to frames
+     * one-to-one (the sim stream camera) return false so idle polling doesn't publish results that
+     * no frame asked for.
+     */
+    public boolean shouldPublishEmptyResults() {
+        return true;
+    }
 }

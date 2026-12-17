@@ -31,6 +31,8 @@ import org.wpilib.networktables.NetworkTablesJNI;
 public class CVPipelineResult implements Releasable {
     public final long sequenceID;
     private long imageCaptureTimestampNanos;
+    // See Frame#robotTimebase
+    private boolean captureTimestampIsRobotTime = false;
     public final double processingNanos;
     public final double fps;
     public final List<TrackedTarget> targets;
@@ -131,5 +133,17 @@ public class CVPipelineResult implements Releasable {
 
     public void setImageCaptureTimestampNanos(long imageCaptureTimestampNanos) {
         this.imageCaptureTimestampNanos = imageCaptureTimestampNanos;
+    }
+
+    /**
+     * @return True if the capture timestamp is a robot-supplied (simulation) timestamp that is
+     *     already in the robot's timebase and must be published without time-sync correction.
+     */
+    public boolean isCaptureTimestampRobotTime() {
+        return captureTimestampIsRobotTime;
+    }
+
+    public void setCaptureTimestampIsRobotTime(boolean captureTimestampIsRobotTime) {
+        this.captureTimestampIsRobotTime = captureTimestampIsRobotTime;
     }
 }

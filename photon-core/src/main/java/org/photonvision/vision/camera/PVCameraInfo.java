@@ -26,6 +26,7 @@ import org.wpilib.vision.camera.UsbCameraInfo;
 @Json.SubType(type = PVCameraInfo.PVUsbCameraInfo.class)
 @Json.SubType(type = PVCameraInfo.PVCSICameraInfo.class)
 @Json.SubType(type = PVCameraInfo.PVFileCameraInfo.class)
+@Json.SubType(type = PVCameraInfo.PVSimStreamCameraInfo.class)
 public sealed interface PVCameraInfo {
     /**
      * @return The path of the camera.
@@ -282,6 +283,74 @@ public sealed interface PVCameraInfo {
         }
     }
 
+    /**
+     * A camera whose frames come from an HTTP multipart/x-mixed-replace (MJPEG) stream, typically
+     * served by a robot simulation. {@link #path()} is the stream URL. See
+     * docs/sim-stream-camera.md for the protocol.
+     */
+    public static final class PVSimStreamCameraInfo implements PVCameraInfo {
+        public final String path;
+        public final String name;
+
+        public PVSimStreamCameraInfo(String path, String name) {
+            this.path = path;
+            this.name = name;
+        }
+
+        /**
+         * @return The stream URL
+         */
+        @Override
+        public String path() {
+            return path;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public String uniquePath() {
+            return path();
+        }
+
+        @Override
+        public String[] otherPaths() {
+            return new String[0];
+        }
+
+        @Override
+        public CameraType type() {
+            return CameraType.SimStream;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (obj == null) return false;
+            if (!(obj instanceof PVSimStreamCameraInfo info)) return false;
+
+            return name.equals(info.name) && path.equals(info.path);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name, path);
+        }
+
+        @Override
+        public String toString() {
+            return "PVSimStreamCameraInfo[type="
+                    + type()
+                    + ", name="
+                    + name
+                    + ", url='"
+                    + path
+                    + "']";
+        }
+    }
+
     public static PVCameraInfo fromUsbCameraInfo(UsbCameraInfo info) {
         return new PVUsbCameraInfo(info);
     }
@@ -292,5 +361,9 @@ public sealed interface PVCameraInfo {
 
     public static PVCameraInfo fromFileInfo(String path, String baseName) {
         return new PVFileCameraInfo(path, baseName);
+    }
+
+    public static PVCameraInfo fromSimStreamInfo(String url, String name) {
+        return new PVSimStreamCameraInfo(url, name);
     }
 }

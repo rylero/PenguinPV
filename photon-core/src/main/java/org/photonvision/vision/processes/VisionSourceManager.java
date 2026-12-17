@@ -48,6 +48,7 @@ import org.photonvision.vision.camera.FileVisionSource;
 import org.photonvision.vision.camera.PVCameraInfo;
 import org.photonvision.vision.camera.PVCameraInfo.PVUsbCameraInfo;
 import org.photonvision.vision.camera.QuirkyCamera;
+import org.photonvision.vision.camera.SimStreamVisionSource;
 import org.photonvision.vision.camera.USBCameras.USBCameraSource;
 import org.photonvision.vision.camera.csi.LibcameraGpuSource;
 import org.wpilib.vision.camera.UsbCamera;
@@ -396,11 +397,15 @@ public class VisionSourceManager implements AutoCloseable {
                     .forEach(cameraInfos::add);
         }
 
-        // FileVisionSources are a bit quirky. They aren't enumerated by the above, but I still want
-        // my UI to look like it ought to work
+        // FileVisionSources (and sim streams) are a bit quirky. They aren't enumerated by the
+        // above,
+        // but I still want my UI to look like it ought to work
         vmm.getModules().stream()
                 .map(it -> it.getCameraConfiguration().matchedCameraInfo)
-                .filter(info -> info instanceof PVCameraInfo.PVFileCameraInfo)
+                .filter(
+                        info ->
+                                info instanceof PVCameraInfo.PVFileCameraInfo
+                                        || info instanceof PVCameraInfo.PVSimStreamCameraInfo)
                 .forEach(cameraInfos::add);
 
         checkMismatches(cameraInfos);
@@ -597,6 +602,7 @@ public class VisionSourceManager implements AutoCloseable {
                     case UsbCamera -> new USBCameraSource(configuration);
                     case ZeroCopyPicam -> new LibcameraGpuSource(configuration);
                     case FileCamera -> new FileVisionSource(configuration);
+                    case SimStream -> new SimStreamVisionSource(configuration);
                 };
 
         if (source.getFrameProvider() == null) {
