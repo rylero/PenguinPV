@@ -2,6 +2,7 @@
 rem Build the PenguinPV server jar (UI included) with the WPILib JDK.
 rem   run-shadowjar.bat                 -> jar for this machine (winx64 here)
 rem   run-shadowjar.bat linuxarm64      -> jar for SystemCore / other arm64 Linux coprocessors
+rem :photon-targeting:jar must come first, or photon-core packs no photontargeting JNI (NAPA).
 rem Output: photon-server\build\libs\photonvision-<version>-<arch>.jar, log in shadowjar-<arch>.log
 setlocal
 set ARCH=%~1
@@ -15,6 +16,6 @@ if not "%ARCH%"=="" (
   set LOGNAME=%ARCH%
 )
 echo START %DATE% %TIME%> "shadowjar-%LOGNAME%.log"
-call gradlew.bat :photon-server:buildAndCopyUI :photon-server:shadowJar %ARCHARG% --no-daemon >> "shadowjar-%LOGNAME%.log" 2>&1
+call gradlew.bat :photon-server:buildAndCopyUI :photon-targeting:jar :photon-server:shadowJar %ARCHARG% --no-daemon >> "shadowjar-%LOGNAME%.log" 2>&1
 echo EXIT %ERRORLEVEL% %DATE% %TIME%>> "shadowjar-%LOGNAME%.log"
 endlocal

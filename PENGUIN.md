@@ -51,6 +51,11 @@ python packaging/systemcore/build_ipk.py --jar photon-server/build/libs/photonvi
 
 `build_ipk.py` takes the package version from `penguin.properties` unless you pass `--version`.
 
+When building jars by hand, run `:photon-targeting:jar` before `:photon-server:shadowJar` in the
+same Gradle invocation, as upstream CI does. Otherwise the jar has no photontargeting JNI and NAPA
+fails with `UnsatisfiedLinkError`. Likewise, run photon-core tests together with
+`:photon-targeting:test`.
+
 ## Publishing the vendordep
 
 ```
