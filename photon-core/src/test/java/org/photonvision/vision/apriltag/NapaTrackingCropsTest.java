@@ -66,6 +66,18 @@ public class NapaTrackingCropsTest {
     }
 
     @Test
+    public void emptyDoesNotAcquireEveryFrame() {
+        var tracker = new NapaTrackingCrops(16, 8, 3);
+        assertTrue(tracker.shouldAcquireFullFrame());
+        tracker.markAcquired();
+        tracker.update(List.of());
+        assertFalse(tracker.shouldAcquireFullFrame());
+        tracker.update(List.of());
+        tracker.update(List.of());
+        assertTrue(tracker.shouldAcquireFullFrame());
+    }
+
+    @Test
     public void nextCropsFollowLastTag() {
         var tracker = new NapaTrackingCrops(8, 4, 8);
         tracker.update(List.of(obs(7, square(80, 60, 20))));
@@ -86,6 +98,35 @@ public class NapaTrackingCropsTest {
         assertEquals(2, merged.size());
         var byId1 = merged.stream().filter(o -> o.id() == 1).findFirst().orElseThrow();
         assertEquals(16, byId1.tagSizePx(), 1e-6);
+    }
+
+    @Test
+    public void disabledAcquireNeverFires() {
+        var tracker = new NapaTrackingCrops(8, 4, 0);
+        assertFalse(tracker.shouldAcquireFullFrame());
+        tracker.update(List.of());
+        assertFalse(tracker.shouldAcquireFullFrame());
+        var maxed = new NapaTrackingCrops(8, 4, Integer.MAX_VALUE);
+        assertFalse(maxed.shouldAcquireFullFrame());
+    }
+
+    @Test
+    public void emptyFullEveryOtherFrame() {
+        var tracker = new NapaTrackingCrops(8, 4, 8, 2, 0, 0, 0);
+        assertTrue(tracker.shouldEmptyFull());
+        tracker.markEmptyFull();
+        tracker.update(List.of());
+        assertFalse(tracker.shouldEmptyFull());
+        tracker.update(List.of());
+        assertTrue(tracker.shouldEmptyFull());
+    }
+
+    @Test
+    public void trackingFullDisabledByDefault() {
+        var tracker = new NapaTrackingCrops(8, 4, 8, 1, 0, 0, 0);
+        tracker.update(List.of(obs(1, square(40, 40, 18))));
+        assertFalse(tracker.shouldTrackingFull());
+        assertFalse(tracker.shouldEmptyAcquire());
     }
 
     @Test

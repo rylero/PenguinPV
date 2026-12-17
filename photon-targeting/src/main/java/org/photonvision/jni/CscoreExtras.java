@@ -46,6 +46,15 @@ public class CscoreExtras {
      */
     public static native long wrapRawFrame(long rawFramePtr);
 
+    /**
+     * Decode a CSCore RawFrame (MJPEG, GRAY, or BGR) into a new owned OpenCV Mat.
+     *
+     * @param rawFramePtr NativeObj of the RawFrame filled by grabRawSinkFrame*
+     * @param grayscale true for 8-bit gray (AprilTag/NAPA), false for BGR
+     * @return Native pointer to a new cv::Mat, or 0 on failure
+     */
+    public static native long decodeFrame(long rawFramePtr, boolean grayscale);
+
     private static native int getTimestampSourceNative(long rawFramePtr);
 
     public static TimestampSource getTimestampSource(RawFrame frame) {

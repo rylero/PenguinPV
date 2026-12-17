@@ -18,8 +18,26 @@ def nativeTasks = wpilibTools.createExtractionTasks {
 
 nativeTasks.addToSourceSetResources(sourceSets.main)
 
+def targetingNativeZipTask = "_GROUP_org_photonvision_photontargeting_ID_photontargeting-cpp_CLS-${jniPlatform}"
+tasks.register("injectPhotontargetingNatives", Copy) {
+    dependsOn ":photon-targeting:${targetingNativeZipTask}"
+    dependsOn "extractNativeConfigurationMain"
+    from({
+        zipTree(
+                project(":photon-targeting").tasks.named(targetingNativeZipTask).get().archiveFile)
+    }) {
+        include "**/libphotontargeting.so"
+        include "**/libphotontargetingJNI.so"
+        include "**/photontargeting.dll"
+        include "**/photontargetingJNI.dll"
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir("NativeMain/RawRuntimeLibs")
+}
+tasks.named("fixupNativeResourcesMain") { dependsOn "injectPhotontargetingNatives" }
+
 dependencies {
-    wpilibNatives project(path: ':photon-targeting', configuration: 'wpilibNatives')
+    wpilibNatives project(path: ':photon-targeting', configuration: 'nativeArtifacts')
     wpilibNatives wpilibTools.deps.wpilib("wpimath")
     wpilibNatives wpilibTools.deps.wpilib("wpinet")
     wpilibNatives wpilibTools.deps.wpilib("wpiutil")
@@ -81,7 +99,7 @@ task writeCurrentVersion {
     doLast {
         def versionFileIn = file("${rootDir}/shared/PhotonVersion.java.in")
         writePhotonVersionFile(versionFileIn, Path.of("$buildDir", "generated", "java", "org", "photonvision", "PhotonVersion.java"),
-                versionString)
+                rootProject.ext.versionString)
     }
 }
 // https://github.com/wpilibsuite/allwpilib/blob/main/wpilibj/build.gradle#L52

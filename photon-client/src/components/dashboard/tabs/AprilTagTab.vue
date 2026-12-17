@@ -23,27 +23,38 @@ const interactiveCols = computed(() =>
   mdAndDown.value && (!useStateStore().sidebarFolded || useCameraSettingsStore().isDriverMode) ? 8 : 7
 );
 
+const napaScheduleDefaults: Partial<AprilTagPipelineSettings> = {
+  napaEmptyFullEvery: 1,
+  napaTrackingFullEvery: 0,
+  napaEmptyAcquireEvery: 0,
+  napaCropExpandPx: 72,
+  napaDropAfterMisses: 0
+};
+
 const napaPresets: Record<
   Exclude<NapaMode, NapaMode.Custom | NapaMode.Upstream>,
   Partial<AprilTagPipelineSettings>
 > = {
   [NapaMode.Full32]: {
+    ...napaScheduleDefaults,
     napaFullMinTagPx: 32,
     napaCropMinTagPx: 32,
     napaCropMarginPx: 64,
-    napaAcquireEvery: 2147483647,
+    napaAcquireEvery: 0,
     napaUseCrops: false,
     napaMaxHamming: 3
   },
   [NapaMode.Full16Hamming1]: {
+    ...napaScheduleDefaults,
     napaFullMinTagPx: 16,
     napaCropMinTagPx: 16,
     napaCropMarginPx: 64,
-    napaAcquireEvery: 2147483647,
+    napaAcquireEvery: 0,
     napaUseCrops: false,
     napaMaxHamming: 1
   },
   [NapaMode.Track32_16]: {
+    ...napaScheduleDefaults,
     napaFullMinTagPx: 32,
     napaCropMinTagPx: 16,
     napaCropMarginPx: 64,
@@ -59,6 +70,10 @@ const applyNapaMode = (mode: NapaMode) => {
       ? { napaMode: mode }
       : { napaMode: mode, ...napaPresets[mode] };
   useCameraSettingsStore().changeCurrentPipelineSetting(preset, false);
+};
+
+const changeNapa = (partial: Partial<AprilTagPipelineSettings>) => {
+  useCameraSettingsStore().changeCurrentPipelineSetting({ napaMode: NapaMode.Custom, ...partial }, false);
 };
 </script>
 
@@ -127,50 +142,87 @@ const applyNapaMode = (mode: NapaMode) => {
         "
       />
     </template>
-    <template v-if="currentPipelineSettings.napaMode === NapaMode.Custom">
+    <template v-if="currentPipelineSettings.napaMode !== NapaMode.Upstream">
+      <pv-slider
+        v-model="currentPipelineSettings.napaEmptyFullEvery"
+        :slider-cols="interactiveCols"
+        label="No-tag full-frame every N"
+        tooltip="When no tags are tracked, run the cheap full-frame min-tag search every N frames. 1 = every empty frame. 0 = never."
+        :min="0"
+        :max="30"
+        @update:modelValue="(value) => changeNapa({ napaEmptyFullEvery: value })"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaEmptyAcquireEvery"
+        :slider-cols="interactiveCols"
+        label="No-tag fine full-frame every N"
+        tooltip="When no tags are tracked, also run a full-frame crop-min (finer) search every N frames. Expensive. 0 = never (recommended)."
+        :min="0"
+        :max="30"
+        @update:modelValue="(value) => changeNapa({ napaEmptyAcquireEvery: value })"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaTrackingFullEvery"
+        :slider-cols="interactiveCols"
+        label="Tracking full-frame every N"
+        tooltip="While tags are tracked, run a full-frame full-min search every N frames. 0 = never (crop-only plus the fine acquire sweep)."
+        :min="0"
+        :max="30"
+        @update:modelValue="(value) => changeNapa({ napaTrackingFullEvery: value })"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaAcquireEvery"
+        :slider-cols="interactiveCols"
+        label="Tracking fine full-frame every N"
+        tooltip="While tags are tracked, run a full-frame crop-min acquire sweep every N frames so distant/new tags can enter. 0 = never."
+        :min="0"
+        :max="30"
+        @update:modelValue="(value) => changeNapa({ napaAcquireEvery: value })"
+      />
       <pv-slider
         v-model="currentPipelineSettings.napaFullMinTagPx"
         :slider-cols="interactiveCols"
         label="NAPA full-frame min tag (px)"
-        tooltip="Every frame is searched at this size. 32 is the fast Spectrum pass."
+        tooltip="Coarse full-frame search size. 32 is the fast Spectrum pass."
         :min="8"
         :max="64"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaFullMinTagPx: value }, false)
-        "
+        @update:modelValue="(value) => changeNapa({ napaFullMinTagPx: value })"
       />
       <pv-slider
         v-model="currentPipelineSettings.napaCropMinTagPx"
         :slider-cols="interactiveCols"
         label="NAPA crop / acquire min tag (px)"
-        tooltip="Used in tracking crops and the periodic full-frame acquire sweep. 16 finds distant tags."
+        tooltip="Used in tracking crops and fine full-frame sweeps. 16 finds distant tags."
         :min="8"
         :max="32"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaCropMinTagPx: value }, false)
-        "
+        @update:modelValue="(value) => changeNapa({ napaCropMinTagPx: value })"
       />
       <pv-slider
         v-model="currentPipelineSettings.napaCropMarginPx"
         :slider-cols="interactiveCols"
         label="Tracking crop margin (px)"
-        tooltip="Padding around last-seen tag corners before the 16-px crop search"
+        tooltip="Padding around last-seen tag corners before the crop search"
         :min="16"
         :max="160"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaCropMarginPx: value }, false)
-        "
+        @update:modelValue="(value) => changeNapa({ napaCropMarginPx: value })"
       />
       <pv-slider
-        v-model="currentPipelineSettings.napaAcquireEvery"
+        v-model="currentPipelineSettings.napaCropExpandPx"
         :slider-cols="interactiveCols"
-        label="Full-frame acquire every N frames"
-        tooltip="Periodic full-frame crop-min sweep so tags smaller than the full-frame minimum can enter the tracker"
-        :min="1"
-        :max="30"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaAcquireEvery: value }, false)
-        "
+        label="Crop expand per miss (px)"
+        tooltip="Extra crop padding added for each consecutive frame a tracked tag is missed"
+        :min="0"
+        :max="160"
+        @update:modelValue="(value) => changeNapa({ napaCropExpandPx: value })"
+      />
+      <pv-slider
+        v-model="currentPipelineSettings.napaDropAfterMisses"
+        :slider-cols="interactiveCols"
+        label="Drop track after N misses"
+        tooltip="Forget a tag after this many missed frames. 0 = auto (fine-acquire period + 2)."
+        :min="0"
+        :max="60"
+        @update:modelValue="(value) => changeNapa({ napaDropAfterMisses: value })"
       />
       <pv-slider
         v-model="currentPipelineSettings.napaMaxHamming"
@@ -179,18 +231,14 @@ const applyNapaMode = (mode: NapaMode) => {
         tooltip="Bits NAPA may correct while decoding. Separate from the Hamming Dist filter below."
         :min="0"
         :max="3"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaMaxHamming: value }, false)
-        "
+        @update:modelValue="(value) => changeNapa({ napaMaxHamming: value })"
       />
       <pv-switch
         v-model="currentPipelineSettings.napaUseCrops"
         :switch-cols="interactiveCols"
         label="Tracking crops"
         tooltip="Re-search last-seen tags at the crop min-tag size"
-        @update:modelValue="
-          (value) => useCameraSettingsStore().changeCurrentPipelineSetting({ napaUseCrops: value }, false)
-        "
+        @update:modelValue="(value) => changeNapa({ napaUseCrops: value })"
       />
     </template>
     <pv-slider

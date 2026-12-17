@@ -35,8 +35,8 @@ from ..packet import Packet
 
 class PhotonPipelineMetadataSerde:
     # Message definition md5sum. See photon_packet.adoc for details
-    MESSAGE_VERSION = "5231116d7f87ff560e6aa5263d0eee02"
-    MESSAGE_FORMAT = "int64 sequenceID;int64 captureTimestampNanos;int64 publishTimestampNanos;int64 timeSinceLastPong;"
+    MESSAGE_VERSION = "ac0a45f686457856fb30af77699ea356"
+    MESSAGE_FORMAT = "int64 sequenceID;int64 captureTimestampMicros;int64 publishTimestampMicros;int64 timeSinceLastPong;"
 
     @staticmethod
     def pack(value: "targeting.PhotonPipelineMetadata") -> "Packet":
@@ -46,13 +46,13 @@ class PhotonPipelineMetadataSerde:
         ret.encodeLong(value.sequenceID)
 
         # captureTimestampNanos is of intrinsic type int64
-        ret.encodeLong(value.captureTimestampNanos)
+        ret.encodeLong(value.captureTimestampNanos // 1000)
 
         # publishTimestampNanos is of intrinsic type int64
-        ret.encodeLong(value.publishTimestampNanos)
+        ret.encodeLong(value.publishTimestampNanos // 1000)
 
         # timeSinceLastPong is of intrinsic type int64
-        ret.encodeLong(value.timeSinceLastPong)
+        ret.encodeLong(value.timeSinceLastPong // 1000)
         return ret
 
     @staticmethod
@@ -63,13 +63,13 @@ class PhotonPipelineMetadataSerde:
         ret.sequenceID = packet.decodeLong()
 
         # captureTimestampNanos is of intrinsic type int64
-        ret.captureTimestampNanos = packet.decodeLong()
+        ret.captureTimestampNanos = packet.decodeLong() * 1000
 
         # publishTimestampNanos is of intrinsic type int64
-        ret.publishTimestampNanos = packet.decodeLong()
+        ret.publishTimestampNanos = packet.decodeLong() * 1000
 
         # timeSinceLastPong is of intrinsic type int64
-        ret.timeSinceLastPong = packet.decodeLong()
+        ret.timeSinceLastPong = packet.decodeLong() * 1000
 
         return ret
 

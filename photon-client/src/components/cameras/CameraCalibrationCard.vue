@@ -396,6 +396,12 @@ const setSelectedVideoFormat = (format: VideoFormat) => {
   selectedVideoFormat.value = format;
   showCalDialog.value = true;
 };
+
+const coverageCells = ["top left", "top center", "top right", "middle left", "middle center", "middle right", "bottom left", "bottom center", "bottom right"];
+const coverageFilled = computed(() => new Set(useStateStore().calibrationData.coverageFilled || []));
+const coverageNeeded = computed(() => useStateStore().calibrationData.coverageNeeded || []);
+const coveragePct = computed(() => Math.round((useStateStore().calibrationData.coveragePct || 0) * 100));
+const closeFilled = computed(() => coverageFilled.value.has("close / fill the frame"));
 </script>
 
 <template>
@@ -734,6 +740,34 @@ const setSelectedVideoFormat = (format: VideoFormat) => {
             tooltip="Bypass the minimum recommended amount of snapshots for a calibration. Should only be used for dev work or temporary tests not competitions. Still requires 10 images to calibrate."
           />
         </div>
+        <div v-if="isCalibrating" class="pb-4">
+          <div class="d-flex align-center mb-2">
+            <tooltipped-label
+              label="Board poses needed"
+              tooltip="Take snapshots with the board in each third of the frame, plus one close shot that fills the frame. Extra snapshots still help — this is the minimum coverage checklist."
+            />
+            <v-spacer />
+            <v-chip size="small" :color="coverageNeeded.length === 0 ? 'success' : 'buttonPassive'" label>
+              {{ coveragePct }}% coverage
+            </v-chip>
+          </div>
+          <div class="coverage-grid">
+            <div
+              v-for="cell in coverageCells"
+              :key="cell"
+              class="coverage-cell"
+              :class="coverageFilled.has(cell) ? 'filled' : 'needed'"
+            >
+              {{ cell.replace(" ", "\n") }}
+            </div>
+          </div>
+          <div class="coverage-cell mt-2" :class="closeFilled ? 'filled' : 'needed'">
+            close / fill the frame
+          </div>
+          <p v-if="coverageNeeded.length" class="text-caption mt-2 mb-0">
+            Still need: {{ coverageNeeded.join(", ") }}
+          </p>
+        </div>
         <div>
           <v-btn
             color="buttonPassive"
@@ -905,6 +939,29 @@ th {
     background-color: rgb(var(--v-theme-accent));
     border-radius: 10px;
   }
+}
+
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.coverage-cell {
+  border-radius: 8px;
+  padding: 10px 6px;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: pre-line;
+  text-transform: capitalize;
+}
+.coverage-cell.filled {
+  background: rgba(var(--v-theme-success), 0.28);
+  outline: 1px solid rgb(var(--v-theme-success));
+}
+.coverage-cell.needed {
+  background: rgba(var(--v-theme-error), 0.12);
+  outline: 1px dashed rgba(var(--v-theme-error), 0.5);
 }
 
 @media only screen and (max-width: 512px) {

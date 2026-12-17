@@ -24,13 +24,13 @@ package org.photonvision.vision.apriltag;
  * @param fullMinTagPx full-frame {@code min_tag_px}
  * @param cropMinTagPx crop / acquire {@code min_tag_px}
  * @param cropMarginPx padding around last-seen tags
- * @param acquireEvery full-frame 16-px acquire period; {@link Integer#MAX_VALUE} disables it
+ * @param acquireEvery full-frame 16-px acquire period while tracking; {@code 0} disables it
  * @param useCrops whether to run the tracking-crop pass
  * @param maxHamming NAPA decode Hamming budget
  */
 public enum NapaMode {
-    Full32(32, 32, 64, Integer.MAX_VALUE, false, 3),
-    Full16Hamming1(16, 16, 64, Integer.MAX_VALUE, false, 1),
+    Full32(32, 32, 64, 0, false, 3),
+    Full16Hamming1(16, 16, 64, 0, false, 1),
     Track32_16(32, 16, 64, 8, true, 3),
     Custom(32, 16, 64, 8, true, 3),
     Upstream(32, 16, 64, 8, true, 3);

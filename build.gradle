@@ -46,6 +46,10 @@ ext {
     wpilibYear = "2027_alpha7"
     mrcalVersion = "dev-v2027.0.2-12-gdc31176";
 
+    // Advertise the 2026 PhotonLib release string. Git on this fork yields
+    // "dev-unknown", which the Rio prints as a version mismatch even when
+    // the packet UUID already matches v2026.3.3.
+    versionString = "v2026.3.3"
     pubVersion = versionString
     isDev = pubVersion.startsWith("dev")
 

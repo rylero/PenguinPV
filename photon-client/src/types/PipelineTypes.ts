@@ -294,7 +294,12 @@ export interface AprilTagPipelineSettings extends PipelineSettings {
   napaFullMinTagPx: number;
   napaCropMinTagPx: number;
   napaCropMarginPx: number;
+  napaCropExpandPx: number;
   napaAcquireEvery: number;
+  napaEmptyFullEvery: number;
+  napaTrackingFullEvery: number;
+  napaEmptyAcquireEvery: number;
+  napaDropAfterMisses: number;
   tagExposureAssistant: boolean;
   tagExposureMaxRaw: number;
 }
@@ -327,7 +332,12 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   napaFullMinTagPx: 32,
   napaCropMinTagPx: 16,
   napaCropMarginPx: 64,
+  napaCropExpandPx: 72,
   napaAcquireEvery: 8,
+  napaEmptyFullEvery: 1,
+  napaTrackingFullEvery: 0,
+  napaEmptyAcquireEvery: 0,
+  napaDropAfterMisses: 0,
   tagExposureAssistant: false,
   tagExposureMaxRaw: -1
 };

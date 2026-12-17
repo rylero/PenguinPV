@@ -125,6 +125,8 @@ public class Server {
         app.post("/api/settings/general", RequestHandler::onGeneralSettingsRequest);
         app.post("/api/settings/camera", RequestHandler::onCameraSettingsRequest);
         app.post("/api/settings/camera/setNickname", RequestHandler::onCameraNicknameChangeRequest);
+        app.post("/api/settings/camera/setKitName", RequestHandler::onCameraKitNameChangeRequest);
+        app.post("/api/settings/camera/lightingPreset", RequestHandler::onLightingPresetRequest);
         app.get("/api/settings/camera/getCalibImages", RequestHandler::onCameraCalibImagesRequest);
         app.get("/api/settings/camera/getCalibration", RequestHandler::onCalibrationJsonRequest);
         app.get("/api/settings/camera/getUncertainty", RequestHandler::onUncertaintyJsonRequest);
@@ -149,6 +151,13 @@ public class Server {
         app.post("/api/calibration/cancel", RequestHandler::onCalibrationCancelRequest);
         app.post("/api/calibration/importFromData", RequestHandler::onDataCalibrationImportRequest);
         app.post("/api/calibration/remove", RequestHandler::onCalibrationRemoveRequest);
+
+        app.get("/api/mount", RequestHandler::onMountStatusRequest);
+        app.post("/api/mount/capture", RequestHandler::onMountCaptureRequest);
+        app.post("/api/mount/burst", RequestHandler::onMountBurstRequest);
+        app.post("/api/mount/reset", RequestHandler::onMountResetRequest);
+        app.post("/api/mount/commit", RequestHandler::onMountCommitRequest);
+        app.post("/api/mount/clear", RequestHandler::onMountClearRequest);
 
         // Object detection
         app.post("/api/objectdetection/import", RequestHandler::onImportObjectDetectionModelRequest);

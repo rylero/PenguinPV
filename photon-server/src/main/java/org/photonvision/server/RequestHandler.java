@@ -59,6 +59,7 @@ import org.photonvision.common.util.TimedTaskManager;
 import org.photonvision.common.util.file.ProgramDirectoryUtilities;
 import org.photonvision.tflite.TFLiteJNI.TFLiteSource;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
+import org.photonvision.vision.calibration.CameraMountCalibrator;
 import org.photonvision.vision.camera.CameraQuirk;
 import org.photonvision.vision.camera.PVCameraInfo;
 import org.photonvision.vision.objects.ObjectDetector;
@@ -1092,6 +1093,59 @@ public class RequestHandler {
     @Json
     record CameraNicknameChangeRequest(String name, String cameraUniqueName) {}
 
+    @Json
+    record CameraKitNameChangeRequest(String kitName, String cameraUniqueName) {}
+
+    public static void onCameraKitNameChangeRequest(Context ctx) {
+        try {
+            CameraKitNameChangeRequest request = ctx.bodyAsClass(CameraKitNameChangeRequest.class);
+            var module = VisionSourceManager.getInstance().vmm.getModule(request.cameraUniqueName);
+            if (module == null) {
+                ctx.status(404).result("No vision module was found");
+                return;
+            }
+            module.setKitName(request.kitName);
+            ctx.status(200);
+            ctx.result("Saved physical camera name " + request.kitName + " and bound this USB identity");
+            logger.info("Set kit name to " + request.kitName + " for " + request.cameraUniqueName);
+        } catch (IllegalStateException | JsonException e) {
+            ctx.status(400).result("Invalid JSON format");
+            logger.error("Failed to process camera kit name change request", e);
+        } catch (Exception e) {
+            ctx.status(500).result("Failed to change camera kit name");
+            logger.error("Unexpected error while changing camera kit name", e);
+        }
+    }
+
+    @Json
+    record LightingPresetRequest(String cameraUniqueName, String action, String name) {}
+
+    public static void onLightingPresetRequest(Context ctx) {
+        try {
+            LightingPresetRequest request = ctx.bodyAsClass(LightingPresetRequest.class);
+            var module = VisionSourceManager.getInstance().vmm.getModule(request.cameraUniqueName);
+            if (module == null) {
+                ctx.status(404).result("No vision module was found");
+                return;
+            }
+            if ("add".equalsIgnoreCase(request.action)) {
+                module.addLightingPreset(request.name);
+                ctx.status(200).result("Saved lighting preset " + request.name);
+            } else if ("select".equalsIgnoreCase(request.action)) {
+                module.selectLightingPreset(request.name);
+                ctx.status(200).result("Selected lighting preset " + request.name);
+            } else {
+                ctx.status(400).result("action must be add or select");
+            }
+        } catch (IllegalStateException | JsonException e) {
+            ctx.status(400).result("Invalid JSON format");
+            logger.error("Failed to process lighting preset request", e);
+        } catch (Exception e) {
+            ctx.status(500).result("Failed to update lighting preset");
+            logger.error("Unexpected error while updating lighting preset", e);
+        }
+    }
+
     public static void onCameraNicknameChangeRequest(Context ctx) {
         try {
             CameraNicknameChangeRequest request = ctx.bodyAsClass(CameraNicknameChangeRequest.class);
@@ -1487,7 +1541,7 @@ public class RequestHandler {
     }
 
     @Json
-    record AssignUnmatchedCamera(PVCameraInfo cameraInfo) {}
+    record AssignUnmatchedCamera(PVCameraInfo cameraInfo, String kitName) {}
 
     public static void onAssignUnmatchedCameraRequest(Context ctx) {
         logger.info(ctx.queryString());
@@ -1502,7 +1556,7 @@ public class RequestHandler {
                 return;
             }
 
-            if (VisionSourceManager.getInstance().assignUnmatchedCamera(request.cameraInfo)) {
+            if (VisionSourceManager.getInstance().assignUnmatchedCamera(request.cameraInfo, request.kitName)) {
                 ctx.status(200);
             } else {
                 ctx.status(404);
@@ -1532,6 +1586,144 @@ public class RequestHandler {
             logger.error("Failed to process unassign camera request", e);
             ctx.result("Failed to process unassign camera request");
             return;
+        }
+    }
+
+    @Json
+    record MountCalibRequest(
+            String cameraUniqueName,
+            Integer tagId,
+            Double distanceM,
+            Double offsetM,
+            Double yawDeg,
+            Double tagZM,
+            Double robotZM,
+            Integer count) {}
+
+    private static org.photonvision.vision.processes.VisionModule mountModule(String uniqueName) {
+        return VisionSourceManager.getInstance().vmm.getModule(uniqueName);
+    }
+
+    private static CameraMountCalibrator.Layout layoutFrom(MountCalibRequest request) {
+        var layout = new CameraMountCalibrator.Layout();
+        if (request.tagId() != null) layout.tagId = request.tagId();
+        if (request.distanceM() != null) layout.distanceM = request.distanceM();
+        if (request.offsetM() != null) layout.offsetM = request.offsetM();
+        if (request.yawDeg() != null) layout.yawDeg = request.yawDeg();
+        if (request.tagZM() != null) layout.tagZM = request.tagZM();
+        if (request.robotZM() != null) layout.robotZM = request.robotZM();
+        return layout;
+    }
+
+    public static void onMountStatusRequest(Context ctx) {
+        String name = ctx.queryParam("cameraUniqueName");
+        if (name == null || name.isBlank()) {
+            ctx.status(400);
+            ctx.result("cameraUniqueName is required");
+            return;
+        }
+        var module = mountModule(name);
+        if (module == null) {
+            ctx.status(404);
+            ctx.result("No vision module was found with cameraUniqueName (" + name + ")");
+            return;
+        }
+        ctx.json(module.getMountStatus());
+    }
+
+    public static void onMountCaptureRequest(Context ctx) {
+        try {
+            MountCalibRequest request = ctx.bodyAsClass(MountCalibRequest.class);
+            var module = mountModule(request.cameraUniqueName());
+            if (module == null) {
+                ctx.status(404);
+                ctx.result(
+                        "No vision module was found with cameraUniqueName ("
+                                + request.cameraUniqueName()
+                                + ")");
+                return;
+            }
+            ctx.json(module.captureMount(layoutFrom(request)));
+        } catch (JsonException e) {
+            ctx.status(400);
+            ctx.result("The provided mount calibration data was malformed.");
+        }
+    }
+
+    public static void onMountBurstRequest(Context ctx) {
+        try {
+            MountCalibRequest request = ctx.bodyAsClass(MountCalibRequest.class);
+            var module = mountModule(request.cameraUniqueName());
+            if (module == null) {
+                ctx.status(404);
+                ctx.result(
+                        "No vision module was found with cameraUniqueName ("
+                                + request.cameraUniqueName()
+                                + ")");
+                return;
+            }
+            int count = request.count() == null ? 30 : request.count();
+            ctx.json(module.burstMount(layoutFrom(request), count));
+        } catch (JsonException e) {
+            ctx.status(400);
+            ctx.result("The provided mount calibration data was malformed.");
+        }
+    }
+
+    public static void onMountResetRequest(Context ctx) {
+        try {
+            CommonCameraUniqueName request = ctx.bodyAsClass(CommonCameraUniqueName.class);
+            var module = mountModule(request.cameraUniqueName());
+            if (module == null) {
+                ctx.status(404);
+                ctx.result(
+                        "No vision module was found with cameraUniqueName ("
+                                + request.cameraUniqueName()
+                                + ")");
+                return;
+            }
+            ctx.json(module.resetMountSamples());
+        } catch (JsonException e) {
+            ctx.status(400);
+            ctx.result("The provided mount calibration data was malformed.");
+        }
+    }
+
+    public static void onMountCommitRequest(Context ctx) {
+        try {
+            CommonCameraUniqueName request = ctx.bodyAsClass(CommonCameraUniqueName.class);
+            var module = mountModule(request.cameraUniqueName());
+            if (module == null) {
+                ctx.status(404);
+                ctx.result(
+                        "No vision module was found with cameraUniqueName ("
+                                + request.cameraUniqueName()
+                                + ")");
+                return;
+            }
+            ctx.json(module.commitMount());
+        } catch (JsonException e) {
+            ctx.status(400);
+            ctx.result("The provided mount calibration data was malformed.");
+        }
+    }
+
+    public static void onMountClearRequest(Context ctx) {
+        try {
+            CommonCameraUniqueName request = ctx.bodyAsClass(CommonCameraUniqueName.class);
+            var module = mountModule(request.cameraUniqueName());
+            if (module == null) {
+                ctx.status(404);
+                ctx.result(
+                        "No vision module was found with cameraUniqueName ("
+                                + request.cameraUniqueName()
+                                + ")");
+                return;
+            }
+            ctx.json(module.clearSavedMount());
+        } catch (JsonException e) {
+            ctx.status(400);
+            ctx.result("The provided mount calibration data was malformed.");
         }
     }
 }

@@ -29,10 +29,33 @@ const calculateStdDev = (values: number[]): number => {
 
   return Math.sqrt(values.map((x) => Math.pow(angleModulus(x - mean), 2)).reduce((a, b) => a + b) / values.length);
 };
+const calculateLinearStdDev = (values: number[]): number => {
+  if (values.length < 2) return 0;
+  const mean = values.reduce((sum, number) => sum + number, 0) / values.length;
+  return Math.sqrt(values.map((x) => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / values.length);
+};
 const resetCurrentBuffer = () => {
   // Need to clear the array in place
   if (useStateStore().currentMultitagBuffer) useStateStore().currentMultitagBuffer!.length = 0;
 };
+const resetSingleTagBuffer = () => {
+  const store = useStateStore();
+  store.singleTagPoseBuffer[store.currentCameraUniqueName] = {};
+};
+const show3dPoseStats = computed(
+  () =>
+    (currentPipelineSettings.value.pipelineType === PipelineType.AprilTag ||
+      currentPipelineSettings.value.pipelineType === PipelineType.Aruco) &&
+    useCameraSettingsStore().isCurrentVideoFormatCalibrated &&
+    useCameraSettingsStore().currentPipelineSettings.solvePNPEnabled
+);
+const singleTagStdDevRows = computed(() => {
+  const buf = useStateStore().currentSingleTagBuffers;
+  return Object.entries(buf)
+    .map(([id, poses]) => ({ fiducialId: Number(id), poses }))
+    .filter((row) => row.poses && row.poses.length > 0)
+    .sort((a, b) => a.fiducialId - b.fiducialId);
+});
 </script>
 
 <template>
@@ -131,16 +154,8 @@ const resetCurrentBuffer = () => {
         </template>
       </v-table>
     </v-row>
-    <v-container
-      v-if="
-        (currentPipelineSettings.pipelineType === PipelineType.AprilTag ||
-          currentPipelineSettings.pipelineType === PipelineType.Aruco) &&
-        currentPipelineSettings.doMultiTarget &&
-        useCameraSettingsStore().isCurrentVideoFormatCalibrated &&
-        useCameraSettingsStore().currentPipelineSettings.solvePNPEnabled
-      "
-      class="pl-3 pr-3"
-    >
+    <v-container v-if="show3dPoseStats" class="pl-3 pr-3">
+      <template v-if="currentPipelineSettings.doMultiTarget">
       <v-row class="pb-4 text-white">
         <v-card-subtitle class="ma-0 pa-0 pb-4" style="font-size: 16px"
           >Multi-tag pose, field-to-camera</v-card-subtitle
@@ -266,6 +281,60 @@ const resetCurrentBuffer = () => {
                       useStateStore().currentMultitagBuffer?.map((v) => toDeg(v.bestTransform.angle_z)) || []
                     ).toFixed(5)
                   }}&deg;
+                </td>
+              </tr>
+            </tbody>
+          </template>
+        </v-table>
+      </v-row>
+      </template>
+      <v-row class="pb-4 text-white" style="display: flex; flex-direction: column">
+        <v-card-subtitle class="ma-0 pa-0 pb-4 pr-4" style="font-size: 16px"
+          >Single-tag pose standard deviation over the last 100 samples (camera-to-target)
+        </v-card-subtitle>
+        <v-btn
+          color="buttonActive"
+          class="mb-4 mt-1"
+          style="width: min-content"
+          :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
+          @click="resetSingleTagBuffer"
+          >Reset Samples</v-btn
+        >
+        <v-table density="compact">
+          <template #default>
+            <thead>
+              <tr>
+                <th class="text-center text-white">Fiducial ID</th>
+                <th class="text-center text-white">Samples</th>
+                <th class="text-center text-white">X meters</th>
+                <th class="text-center text-white">Y meters</th>
+                <th class="text-center text-white">Z meters</th>
+                <th class="text-center text-white">X Angle &theta;&deg;</th>
+                <th class="text-center text-white">Y Angle &theta;&deg;</th>
+                <th class="text-center text-white">Z Angle &theta;&deg;</th>
+              </tr>
+            </thead>
+            <tbody v-show="singleTagStdDevRows.length">
+              <tr v-for="row in singleTagStdDevRows" :key="row.fiducialId">
+                <td class="text-center text-white">{{ row.fiducialId }}</td>
+                <td class="text-center text-white">{{ row.poses.length }}/100</td>
+                <td class="text-center text-white">
+                  {{ calculateLinearStdDev(row.poses.map((v) => v.x)).toFixed(5) }}&nbsp;m
+                </td>
+                <td class="text-center text-white">
+                  {{ calculateLinearStdDev(row.poses.map((v) => v.y)).toFixed(5) }}&nbsp;m
+                </td>
+                <td class="text-center text-white">
+                  {{ calculateLinearStdDev(row.poses.map((v) => v.z)).toFixed(5) }}&nbsp;m
+                </td>
+                <td class="text-center text-white">
+                  {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_x))).toFixed(5) }}&deg;
+                </td>
+                <td class="text-center text-white">
+                  {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_y))).toFixed(5) }}&deg;
+                </td>
+                <td class="text-center text-white">
+                  {{ calculateStdDev(row.poses.map((v) => toDeg(v.angle_z))).toFixed(5) }}&deg;
                 </td>
               </tr>
             </tbody>

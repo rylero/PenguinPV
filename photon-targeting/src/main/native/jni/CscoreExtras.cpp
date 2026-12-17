@@ -15,9 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <dlfcn.h>
+#include <mutex>
 #include <string>
 
 #include <opencv2/core/mat.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 #include <wpi/util/RawFrame.hpp>
 #include <wpi/util/jni_util.hpp>
 
@@ -104,6 +108,76 @@ static inline int GetCVFormat(int wpiFormat) {
 
 #include <cstdio>
 
+namespace {
+// Match libjpeg-turbo TJPF_GRAY / TJFLAG_FASTDCT|FASTUPSAMPLE without a compile-time dep.
+constexpr int kTjpfGray = 6;
+constexpr int kTjFastFlags = 2048 | 256;
+
+struct TjApi {
+    void* lib = nullptr;
+    void* (*init)() = nullptr;
+    int (*destroy)(void*) = nullptr;
+    int (*header)(void*, unsigned char*, unsigned long, int*, int*, int*) = nullptr;
+    int (*decomp)(void*, unsigned char*, unsigned long, unsigned char*, int, int, int, int,
+                  int) = nullptr;
+};
+
+TjApi& turboJpegApi() {
+    static TjApi api;
+    static std::once_flag once;
+    std::call_once(once, [] {
+        const char* paths[] = {"/opt/photon-napa/lib/libturbojpeg.so.0", "libturbojpeg.so.0",
+                               "libturbojpeg.so", nullptr};
+        for (int i = 0; paths[i]; ++i) {
+            api.lib = dlopen(paths[i], RTLD_LAZY);
+            if (api.lib) {
+                break;
+            }
+        }
+        if (!api.lib) {
+            return;
+        }
+        api.init = reinterpret_cast<void* (*)()>(dlsym(api.lib, "tjInitDecompress"));
+        api.destroy = reinterpret_cast<int (*)(void*)>(dlsym(api.lib, "tjDestroy"));
+        api.header = reinterpret_cast<int (*)(void*, unsigned char*, unsigned long, int*, int*, int*)>(
+                dlsym(api.lib, "tjDecompressHeader2"));
+        api.decomp = reinterpret_cast<int (*)(void*, unsigned char*, unsigned long, unsigned char*,
+                                              int, int, int, int, int)>(
+                dlsym(api.lib, "tjDecompress2"));
+        if (!api.init || !api.destroy || !api.header || !api.decomp) {
+            api.lib = nullptr;
+        } else {
+            std::fprintf(stderr, "[CscoreExtras] turbojpeg gray decode enabled\n");
+        }
+    });
+    return api;
+}
+
+bool turboJpegGray(const unsigned char* p, unsigned long n, cv::Mat* out) {
+    auto& api = turboJpegApi();
+    if (!api.lib || !p || n < 2 || !out) {
+        return false;
+    }
+    thread_local void* handle = nullptr;
+    if (!handle) {
+        handle = api.init();
+    }
+    if (!handle) {
+        return false;
+    }
+    int w = 0;
+    int h = 0;
+    int sub = 0;
+    if (api.header(handle, const_cast<unsigned char*>(p), n, &w, &h, &sub) != 0 || w <= 0 ||
+        h <= 0) {
+        return false;
+    }
+    out->create(h, w, CV_8UC1);
+    return api.decomp(handle, const_cast<unsigned char*>(p), n, out->data, w, 0, h, kTjpfGray,
+                      kTjFastFlags) == 0;
+}
+}  // namespace
+
 extern "C" {
 
 /*
@@ -143,6 +217,70 @@ Java_org_photonvision_jni_CscoreExtras_wrapRawFrame
   return reinterpret_cast<jlong>(new cv::Mat(frame->height, frame->width,
                                              GetCVFormat(frame->pixelFormat),
                                              frame->data, frame->stride));
+}
+
+/*
+ * Class:     org_photonvision_jni_CscoreExtras
+ * Method:    decodeFrame
+ * Signature: (JZ)J
+ */
+JNIEXPORT jlong JNICALL
+Java_org_photonvision_jni_CscoreExtras_decodeFrame
+  (JNIEnv*, jclass, jlong framePtr, jboolean grayscale)
+{
+  auto* frame = reinterpret_cast<wpi::util::RawFrame*>(framePtr);
+  if (!frame || !frame->data || frame->width <= 0 || frame->height <= 0) {
+    return 0;
+  }
+
+  auto* out = new cv::Mat();
+  const auto* p = frame->data;
+  size_t nbytes = frame->size;
+  if (nbytes == 0) {
+    int rowBytes = frame->stride > 0 ? frame->stride : frame->width;
+    nbytes = static_cast<size_t>(rowBytes) * static_cast<size_t>(frame->height);
+  }
+
+  const bool looksJpeg = nbytes >= 2 && p[0] == 0xFF && p[1] == 0xD8;
+  if (looksJpeg || frame->pixelFormat == WPI_PIXFMT_MJPEG) {
+    if (grayscale && turboJpegGray(p, static_cast<unsigned long>(nbytes), out) &&
+        !out->empty()) {
+      return reinterpret_cast<jlong>(out);
+    }
+    cv::Mat buf(1, static_cast<int>(nbytes), CV_8UC1, frame->data);
+    cv::imdecode(buf, grayscale ? cv::IMREAD_GRAYSCALE : cv::IMREAD_COLOR, out);
+    if (!out->empty()) {
+      return reinterpret_cast<jlong>(out);
+    }
+    const size_t bgrBytes =
+        static_cast<size_t>(frame->width) * static_cast<size_t>(frame->height) * 3;
+    if (nbytes < bgrBytes) {
+      delete out;
+      return 0;
+    }
+  }
+
+  const size_t step = frame->stride > 0
+                          ? static_cast<size_t>(frame->stride)
+                          : static_cast<size_t>(cv::Mat::AUTO_STEP);
+
+  if (frame->pixelFormat == WPI_PIXFMT_GRAY) {
+    cv::Mat gray(frame->height, frame->width, CV_8UC1, frame->data, step);
+    if (grayscale) {
+      gray.copyTo(*out);
+    } else {
+      cv::cvtColor(gray, *out, cv::COLOR_GRAY2BGR);
+    }
+    return reinterpret_cast<jlong>(out);
+  }
+
+  cv::Mat bgr(frame->height, frame->width, CV_8UC3, frame->data, step);
+  if (grayscale) {
+    cv::cvtColor(bgr, *out, cv::COLOR_BGR2GRAY);
+  } else {
+    bgr.copyTo(*out);
+  }
+  return reinterpret_cast<jlong>(out);
 }
 
 /*

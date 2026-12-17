@@ -76,5 +76,20 @@ public class NapaModeTest {
         assertEquals(16, settings.napaCropMinTagPx);
         assertTrue(settings.napaUseCrops);
         assertEquals(8, settings.napaAcquireEvery);
+        assertEquals(1, settings.napaEmptyFullEvery);
+        assertEquals(0, settings.napaTrackingFullEvery);
+        assertEquals(0, settings.napaEmptyAcquireEvery);
+    }
+
+    @Test
+    public void full32DisablesAcquireSweeps() {
+        var settings = new AprilTagPipelineSettings();
+        settings.napaMode = NapaMode.Full32;
+        settings.napaAcquireEvery = 8;
+        settings.napaEmptyFullEvery = 4;
+        AprilTagPipeline.applyNapaMode(settings);
+        assertEquals(0, settings.napaAcquireEvery);
+        assertEquals(1, settings.napaEmptyFullEvery);
+        assertEquals(0, settings.napaTrackingFullEvery);
     }
 }

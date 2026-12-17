@@ -37,6 +37,11 @@ public class UICameraConfiguration {
 
     public String nickname;
     public String uniqueName;
+    public String kitName;
+    public String kitSerial;
+    public int kitCalCount;
+    public List<org.photonvision.common.configuration.LightingPreset> lightingPresets;
+    public String selectedLightingPreset;
 
     public double fov;
     public Map<String, Object> currentPipelineSettings;
@@ -62,4 +67,12 @@ public class UICameraConfiguration {
     // Status for if the underlying device is present and such
     public boolean isConnected;
     public boolean hasConnected;
+
+    public boolean camMountCalibrated;
+    public double camX;
+    public double camY;
+    public double camZ;
+    public double camRoll;
+    public double camPitch;
+    public double camYaw;
 }

@@ -85,9 +85,14 @@ public final class NapaDetections {
                 corners);
     }
 
+    /**
+     * Upstream AprilTag projects p[0..3] from tag coordinates (-1, 1), (1, 1), (1, -1), (-1, -1).
+     * Pairing them any other way mirrors H, and WPILib's pose solver then lands on the reflected
+     * solution behind the camera.
+     */
     static double[] homographyFromCorners(double[] upstreamCorners) {
         MatOfPoint2f src =
-                new MatOfPoint2f(new Point(-1, -1), new Point(1, -1), new Point(1, 1), new Point(-1, 1));
+                new MatOfPoint2f(new Point(-1, 1), new Point(1, 1), new Point(1, -1), new Point(-1, -1));
         MatOfPoint2f dst =
                 new MatOfPoint2f(
                         new Point(upstreamCorners[0], upstreamCorners[1]),

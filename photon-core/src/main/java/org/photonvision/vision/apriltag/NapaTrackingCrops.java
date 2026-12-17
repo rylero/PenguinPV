@@ -45,19 +45,50 @@ public class NapaTrackingCrops {
     private final int marginPx;
     private final int expandPx;
     private final int acquireEvery;
+    private final int emptyFullEvery;
+    private final int trackingFullEvery;
+    private final int emptyAcquireEvery;
     private final int dropAfterMisses;
 
     private int framesSinceAcquire = Integer.MAX_VALUE;
+    private int framesSinceEmptyFull = Integer.MAX_VALUE;
+    private int framesSinceTrackingFull = Integer.MAX_VALUE;
+    private int framesSinceEmptyAcquire = Integer.MAX_VALUE;
     private final Map<Integer, double[]> lastCorners = new HashMap<>();
     private final Map<Integer, Integer> missesById = new HashMap<>();
     private double vx;
     private double vy;
 
     public NapaTrackingCrops(int marginPx, int expandPx, int acquireEvery) {
-        this.marginPx = marginPx;
-        this.expandPx = expandPx;
-        this.acquireEvery = Math.max(1, acquireEvery);
-        this.dropAfterMisses = this.acquireEvery + 2;
+        this(marginPx, expandPx, acquireEvery, 1, 0, 0, 0);
+    }
+
+    public NapaTrackingCrops(
+            int marginPx,
+            int expandPx,
+            int acquireEvery,
+            int emptyFullEvery,
+            int trackingFullEvery,
+            int emptyAcquireEvery,
+            int dropAfterMisses) {
+        this.marginPx = Math.max(0, marginPx);
+        this.expandPx = Math.max(0, expandPx);
+        this.acquireEvery = acquireEvery;
+        this.emptyFullEvery = emptyFullEvery;
+        this.trackingFullEvery = trackingFullEvery;
+        this.emptyAcquireEvery = emptyAcquireEvery;
+        this.dropAfterMisses =
+                dropAfterMisses > 0
+                        ? dropAfterMisses
+                        : Math.max(3, (acquireEvery > 0 ? acquireEvery : 8) + 2);
+    }
+
+    /**
+     * {@code every <= 0} or {@link Integer#MAX_VALUE} disables the scan. {@code framesSince} starts at
+     * MAX so the first enabled check fires immediately.
+     */
+    static boolean due(int framesSince, int every) {
+        return every > 0 && every != Integer.MAX_VALUE && framesSince >= every;
     }
 
     public boolean isEmpty() {
@@ -67,13 +98,40 @@ public class NapaTrackingCrops {
     /**
      * True when the next frame should also run a full-frame {@code min_tag_px=16} acquire sweep so
      * distant tags that 32 never sees can enter the tracker.
+     *
+     * <p>This is periodic even when the tracker is empty. Acquiring every empty frame is a second
+     * full-frame 16-px NAPA pass and was ~half the no-tag FPS.
      */
     public boolean shouldAcquireFullFrame() {
-        return lastCorners.isEmpty() || framesSinceAcquire >= acquireEvery;
+        return due(framesSinceAcquire, acquireEvery);
     }
 
     public void markAcquired() {
         framesSinceAcquire = 0;
+    }
+
+    public boolean shouldEmptyFull() {
+        return due(framesSinceEmptyFull, emptyFullEvery);
+    }
+
+    public void markEmptyFull() {
+        framesSinceEmptyFull = 0;
+    }
+
+    public boolean shouldTrackingFull() {
+        return due(framesSinceTrackingFull, trackingFullEvery);
+    }
+
+    public void markTrackingFull() {
+        framesSinceTrackingFull = 0;
+    }
+
+    public boolean shouldEmptyAcquire() {
+        return due(framesSinceEmptyAcquire, emptyAcquireEvery);
+    }
+
+    public void markEmptyAcquire() {
+        framesSinceEmptyAcquire = 0;
     }
 
     public List<Roi> nextCrops(int width, int height) {
@@ -98,6 +156,9 @@ public class NapaTrackingCrops {
 
     public void update(List<NapaObservation> detections) {
         framesSinceAcquire++;
+        framesSinceEmptyFull++;
+        framesSinceTrackingFull++;
+        framesSinceEmptyAcquire++;
         var seen = new HashMap<Integer, NapaObservation>();
         for (var det : detections) {
             seen.put(det.id(), det);
@@ -149,6 +210,9 @@ public class NapaTrackingCrops {
         lastCorners.clear();
         missesById.clear();
         framesSinceAcquire = Integer.MAX_VALUE;
+        framesSinceEmptyFull = Integer.MAX_VALUE;
+        framesSinceTrackingFull = Integer.MAX_VALUE;
+        framesSinceEmptyAcquire = Integer.MAX_VALUE;
         vx = 0;
         vy = 0;
     }

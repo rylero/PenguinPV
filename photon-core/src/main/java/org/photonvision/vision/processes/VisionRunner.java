@@ -118,7 +118,11 @@ public class VisionRunner implements AutoCloseable {
         frameSupplier.requestFrameCopies(
                 settings.inputShouldShow || needsColor,
                 settings.outputShouldShow || wantedProcessType != FrameThresholdType.NONE);
-        frameSupplier.requestBlockForFrames(settings.blockForFrames);
+        // CSCore grabFrame() extra-copies BGR when blockForFrames is true. AprilTag
+        // never needs that; always take the latest USB frame instead of draining a backlog.
+        boolean blockForFrames =
+                settings.blockForFrames && wantedProcessType != FrameThresholdType.GREYSCALE;
+        frameSupplier.requestBlockForFrames(blockForFrames);
     }
 
     public void startProcess() {

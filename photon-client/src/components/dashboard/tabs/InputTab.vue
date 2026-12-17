@@ -3,13 +3,14 @@ import PvSlider from "@/components/common/pv-slider.vue";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
 import PvSwitch from "@/components/common/pv-switch.vue";
 import PvSelect from "@/components/common/pv-select.vue";
-import { computed } from "vue";
+import PvInput from "@/components/common/pv-input.vue";
+import { computed, ref } from "vue";
 import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
 import { useStateStore } from "@/stores/StateStore";
 import { getResolutionString } from "@/lib/PhotonUtils";
 import { PVUsbCamera } from "@/types/SettingTypes";
 import { PipelineType, type AprilTagPipelineSettings } from "@/types/PipelineTypes";
-import { useDisplay } from "vuetify";
+import { useDisplay, useTheme } from "vuetify";
 
 // Due to something with libcamera or something else IDK much about, the 90° rotations need to be disabled if the libcamera drivers are being used.
 const cameraRotations = computed(() =>
@@ -140,10 +141,75 @@ const tagExposureLabel = computed(() => {
   }
   return `${source} · mean ${mean} · ${hot}% hot — holding`;
 });
+
+const theme = useTheme();
+const lightingPresetItems = computed(() =>
+  (useCameraSettingsStore().currentCameraSettings.lightingPresets || []).map((preset) => ({
+    name: preset.name,
+    value: preset.name
+  }))
+);
+const selectedLightingPreset = computed({
+  get: () => useCameraSettingsStore().currentCameraSettings.selectedLightingPreset || "",
+  set: (name: string) => {
+    useCameraSettingsStore()
+      .selectLightingPreset(name)
+      .catch(() => {
+        useStateStore().showSnackbarMessage({
+          color: "error",
+          message: "Failed to load lighting preset"
+        });
+      });
+  }
+});
+const showAddLightingPreset = ref(false);
+const newLightingPresetName = ref("");
+const lightingPresetNameOk = (name: string): string | boolean => {
+  if (!name.trim()) return "Name this set of camera settings";
+  if (!/^[A-Za-z0-9_ \-)(.]+$/.test(name.trim())) return "Use letters, numbers, spaces, or hyphens";
+  return true;
+};
+const addLightingPreset = () => {
+  const name = newLightingPresetName.value.trim();
+  if (lightingPresetNameOk(name) !== true) return;
+  useCameraSettingsStore()
+    .addLightingPreset(name)
+    .then(() => {
+      showAddLightingPreset.value = false;
+      newLightingPresetName.value = "";
+    })
+    .catch(() => {
+      useStateStore().showSnackbarMessage({
+        color: "error",
+        message: "Failed to save lighting preset"
+      });
+    });
+};
 </script>
 
 <template>
   <div>
+    <div class="d-flex align-center">
+      <div class="flex-grow-1">
+        <pv-select
+          v-model="selectedLightingPreset"
+          label="Lighting preset"
+          tooltip="Named snapshots of these camera settings. Changing exposure, gain, brightness, or white balance updates the selected preset."
+          :items="lightingPresetItems"
+          :select-cols="interactiveCols"
+          :disabled="lightingPresetItems.length === 0"
+        />
+      </div>
+      <v-btn
+        class="ml-2 mb-1"
+        size="small"
+        color="buttonPassive"
+        :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
+        @click="showAddLightingPreset = true"
+      >
+        Add
+      </v-btn>
+    </div>
     <pv-switch
       v-if="isAprilTag"
       v-model="aprilSettings.tagExposureAssistant"
@@ -306,5 +372,40 @@ const tagExposureLabel = computed(() => {
       tooltip="Enables or disables a crosshair overlay on the camera stream"
       @update:modelValue="(args) => useCameraSettingsStore().changeCurrentPipelineSetting({ crosshair: args }, false)"
     />
+    <v-dialog v-model="showAddLightingPreset" width="420">
+      <v-card color="surface" dark>
+        <v-card-title>New lighting preset</v-card-title>
+        <v-card-text>
+          Saves the current exposure, gain, brightness, and white-balance settings under this name.
+          <pv-input
+            v-model="newLightingPresetName"
+            class="mt-3"
+            label="Name"
+            placeholder="arena"
+            :rules="[lightingPresetNameOk]"
+            :input-cols="8"
+            @onEnter="addLightingPreset"
+          />
+        </v-card-text>
+        <v-card-actions class="pa-5 pt-0">
+          <v-spacer />
+          <v-btn
+            color="buttonPassive"
+            :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
+            @click="showAddLightingPreset = false"
+          >
+            Cancel
+          </v-btn>
+          <v-btn
+            color="buttonActive"
+            :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
+            :disabled="lightingPresetNameOk(newLightingPresetName) !== true"
+            @click="addLightingPreset"
+          >
+            Add
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>

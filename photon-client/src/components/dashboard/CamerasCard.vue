@@ -36,6 +36,34 @@ const performanceRecommendation = computed<string>(() => {
     return `${Math.min(Math.round(useStateStore().currentPipelineResults?.latency || 0), 9999)} ms latency`;
   }
 });
+
+const isAprilTag = computed(
+  () => useCameraSettingsStore().currentPipelineSettings.pipelineType === PipelineType.AprilTag
+);
+
+const detectionHealth = computed(() => {
+  const targets = (useStateStore().currentPipelineResults?.targets || []).filter((t) => t.fiducialId >= 0);
+  if (!targets.length) {
+    return {
+      color: "error" as const,
+      tags: 0,
+      ids: "",
+      ambiguity: "—",
+      note: "No tags"
+    };
+  }
+  const ambiguities = targets.map((t) => t.ambiguity).filter((a) => a >= 0);
+  const worst = ambiguities.length ? Math.max(...ambiguities) : -1;
+  const ids = [...new Set(targets.map((t) => t.fiducialId))].sort((a, b) => a - b).join(", ");
+  const shaky = worst > 0.2;
+  return {
+    color: shaky ? ("warning" as const) : ("success" as const),
+    tags: targets.length,
+    ids,
+    ambiguity: worst < 0 ? "—" : worst.toFixed(2),
+    note: shaky ? "High ambiguity" : "Healthy"
+  };
+});
 </script>
 
 <template>
@@ -52,7 +80,18 @@ const performanceRecommendation = computed<string>(() => {
         <span class="pr-1">{{ Math.round(useStateStore().currentPipelineResults?.fps || 0) }}&nbsp;FPS &ndash;</span
         ><span>{{ performanceRecommendation }}</span>
       </v-chip>
-      <v-chip v-else label variant="text" color="red" style="font-size: 1rem; padding: 0; margin: 0">
+      <v-chip
+        v-if="isAprilTag && useCameraSettingsStore().currentCameraSettings.isConnected"
+        label
+        :color="detectionHealth.color"
+        style="font-size: 0.95rem; padding: 0; margin: 0"
+        variant="text"
+      >
+        {{ detectionHealth.note }} · {{ detectionHealth.tags }} tag{{ detectionHealth.tags === 1 ? "" : "s"
+        }}<span v-if="detectionHealth.ids"> ({{ detectionHealth.ids }})</span> · amb
+        {{ detectionHealth.ambiguity }}
+      </v-chip>
+      <v-chip v-else-if="!useCameraSettingsStore().currentCameraSettings.isConnected" label variant="text" color="red" style="font-size: 1rem; padding: 0; margin: 0">
         <span class="pr-1"> Camera not connected </span>
       </v-chip>
       <v-switch

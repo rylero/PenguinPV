@@ -60,6 +60,20 @@ public class NapaDetectionsTest {
     }
 
     @Test
+    public void homographyUsesUpstreamTagCoordinates() {
+        double[] p = new double[] {100, 200, 300, 210, 290, 20, 110, 30};
+        double[] h = NapaDetections.homographyFromCorners(p);
+        double[][] tag = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+        for (int i = 0; i < 4; i++) {
+            double u = tag[i][0];
+            double v = tag[i][1];
+            double w = h[6] * u + h[7] * v + h[8];
+            assertEquals(p[i * 2], (h[0] * u + h[1] * v + h[2]) / w, 1e-6);
+            assertEquals(p[i * 2 + 1], (h[3] * u + h[4] * v + h[5]) / w, 1e-6);
+        }
+    }
+
+    @Test
     public void offsetMovesAllCorners() {
         var obs = new NapaObservation(3, 0, 40f, new double[] {1, 2, 3, 4, 5, 6, 7, 8});
         var moved = obs.offset(10, -2);

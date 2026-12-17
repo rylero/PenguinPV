@@ -40,6 +40,10 @@ public class RotateImagePipe extends MutatingPipe<Mat, RotateImagePipe.RotateIma
      */
     @Override
     protected Void process(Mat in) {
+        // DEG_0 is encoded as -1 so Core.rotate would be undefined / a no-op copy.
+        if (in == null || in.empty() || params.rotation() == ImageRotationMode.DEG_0) {
+            return null;
+        }
         Core.rotate(in, in, params.rotation().value);
         return null;
     }

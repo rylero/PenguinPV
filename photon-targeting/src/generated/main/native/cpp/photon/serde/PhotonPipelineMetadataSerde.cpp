@@ -33,17 +33,17 @@ using StructType = SerdeType<PhotonPipelineMetadata>;
 
 void StructType::Pack(Packet& packet, const PhotonPipelineMetadata& value) {
   packet.Pack<int64_t>(value.sequenceID);
-  packet.Pack<int64_t>(value.captureTimestampNanos);
-  packet.Pack<int64_t>(value.publishTimestampNanos);
-  packet.Pack<int64_t>(value.timeSinceLastPong);
+  packet.Pack<int64_t>(value.captureTimestampNanos / 1000);
+  packet.Pack<int64_t>(value.publishTimestampNanos / 1000);
+  packet.Pack<int64_t>(value.timeSinceLastPong / 1000);
 }
 
 PhotonPipelineMetadata StructType::Unpack(Packet& packet) {
   return PhotonPipelineMetadata{ PhotonPipelineMetadata_PhotonStruct{
     .sequenceID = packet.Unpack<int64_t>(),
-    .captureTimestampNanos = packet.Unpack<int64_t>(),
-    .publishTimestampNanos = packet.Unpack<int64_t>(),
-    .timeSinceLastPong = packet.Unpack<int64_t>(),
+    .captureTimestampNanos = packet.Unpack<int64_t>() * 1000,
+    .publishTimestampNanos = packet.Unpack<int64_t>() * 1000,
+    .timeSinceLastPong = packet.Unpack<int64_t>() * 1000,
   }};
 }
 

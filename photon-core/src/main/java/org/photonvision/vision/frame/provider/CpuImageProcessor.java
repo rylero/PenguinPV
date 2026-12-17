@@ -65,7 +65,9 @@ public abstract class CpuImageProcessor extends FrameProvider {
     public final Frame get() {
         var input = getInputMat();
 
-        m_rImagePipe.run(input.colorImage.getMat());
+        if (!input.colorImage.getMat().empty()) {
+            m_rImagePipe.run(input.colorImage.getMat());
+        }
 
         CVMat outputMat = null;
         if (!input.colorImage.getMat().empty()) {
@@ -73,8 +75,14 @@ public abstract class CpuImageProcessor extends FrameProvider {
                 var hsvResult = m_hsvPipe.run(input.colorImage.getMat());
                 outputMat = new CVMat(hsvResult.output);
             } else if (m_processType == FrameThresholdType.GREYSCALE) {
-                var result = m_grayPipe.run(input.colorImage.getMat());
-                outputMat = new CVMat(result.output);
+                if (input.colorImage.getMat().channels() == 1) {
+                    // USB path already decoded MJPEG to gray — skip BGR2GRAY + extra Mat.
+                    outputMat = input.colorImage;
+                    input.colorImage = new CVMat();
+                } else {
+                    var result = m_grayPipe.run(input.colorImage.getMat());
+                    outputMat = new CVMat(result.output);
+                }
             } else {
                 outputMat = new CVMat();
             }

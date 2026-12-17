@@ -26,6 +26,7 @@ import org.photonvision.common.dataflow.CVPipelineResultConsumer;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.networktables.NTTopicSet;
+import org.photonvision.common.util.PhotonMetricsLog;
 import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 import org.photonvision.vision.pipeline.result.CalibrationPipelineResult;
@@ -57,6 +58,7 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
     NTDataChangeListener isEnabledListener;
     private final Consumer<Boolean> isEnabledConsumer;
     private final BooleanSupplier enabledSupplier;
+    private String cameraNickname;
 
     public NTDataPublisher(
             String cameraNickname,
@@ -175,6 +177,7 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
     }
 
     public void updateCameraNickname(String newCameraNickname) {
+        this.cameraNickname = newCameraNickname;
         removeEntries();
         ts.subTable = rootTable.getSubTable(newCameraNickname);
         updateEntries();
@@ -217,7 +220,6 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
 
         ts.pipelineIndexPublisher.set(pipelineIndexSupplier.get());
         ts.driverModePublisher.set(driverModeSupplier.getAsBoolean());
-        ts.fpsLimitPublisher.set(fpsLimitSupplier.get());
         ts.enabledPublisher.set(enabledSupplier.getAsBoolean());
         ts.latencyMillisEntry.set(acceptedResult.getLatencyMillis());
         ts.fpsEntry.set(acceptedResult.fps);
@@ -247,21 +249,16 @@ public class NTDataPublisher implements CVPipelineResultConsumer {
             ts.bestTargetPosY.set(0);
         }
 
-        // Something in the result can sometimes be null -- so check probably too many things
-        if (acceptedResult.inputAndOutputFrame != null
+        if ((acceptedResult.sequenceID & 63) == 0
+                && acceptedResult.inputAndOutputFrame != null
                 && acceptedResult.inputAndOutputFrame.frameStaticProperties != null
                 && acceptedResult.inputAndOutputFrame.frameStaticProperties.cameraCalibration != null) {
             var fsp = acceptedResult.inputAndOutputFrame.frameStaticProperties;
             ts.cameraIntrinsicsPublisher.accept(fsp.cameraCalibration.getIntrinsicsArr());
             ts.cameraDistortionPublisher.accept(fsp.cameraCalibration.getDistCoeffsArr());
-        } else {
-            ts.cameraIntrinsicsPublisher.accept(new double[0]);
-            ts.cameraDistortionPublisher.accept(new double[0]);
         }
 
         ts.heartbeatPublisher.set(acceptedResult.sequenceID);
-
-        // TODO...nt4... is this needed?
-        rootTable.getInstance().flush();
+        PhotonMetricsLog.sample(cameraNickname, acceptedResult);
     }
 }

@@ -47,7 +47,7 @@ public class NapaDetectionPipe
 
     private long detector;
     private String familyName = "tag36h11";
-    private NapaTrackingCrops tracker = new NapaTrackingCrops(64, 72, 8);
+        private NapaTrackingCrops tracker = new NapaTrackingCrops(64, 72, 8, 1, 0, 0, 0);
 
     private final int[] ids = new int[NapaJni.MAX_DETECTIONS];
     private final int[] hammings = new int[NapaJni.MAX_DETECTIONS];
@@ -71,9 +71,12 @@ public class NapaDetectionPipe
 
         Mat gray = ensureGray(mat);
         try {
-            List<NapaObservation> full32 = detect(gray, params.fullMinTagPx(), 0, 0);
-
             if (!params.useCrops()) {
+                List<NapaObservation> full32 = List.of();
+                if (tracker.shouldEmptyFull()) {
+                    full32 = detect(gray, params.fullMinTagPx(), 0, 0);
+                    tracker.markEmptyFull();
+                }
                 tracker.update(full32);
                 return toAprilTags(full32);
             }
@@ -83,10 +86,28 @@ public class NapaDetectionPipe
                 crop16 = detectCrops(gray, tracker.nextCrops(gray.cols(), gray.rows()));
             }
 
+            List<NapaObservation> full32 = List.of();
             List<NapaObservation> acquire16 = List.of();
-            if (tracker.shouldAcquireFullFrame()) {
-                acquire16 = detect(gray, params.cropMinTagPx(), 0, 0);
-                tracker.markAcquired();
+            if (tracker.isEmpty()) {
+                if (tracker.shouldEmptyAcquire()) {
+                    acquire16 = detect(gray, params.cropMinTagPx(), 0, 0);
+                    tracker.markEmptyAcquire();
+                    tracker.markEmptyFull();
+                } else if (tracker.shouldEmptyFull()) {
+                    full32 = detect(gray, params.fullMinTagPx(), 0, 0);
+                    tracker.markEmptyFull();
+                }
+            } else {
+                if (tracker.shouldAcquireFullFrame()) {
+                    acquire16 = detect(gray, params.cropMinTagPx(), 0, 0);
+                    tracker.markAcquired();
+                }
+                if (tracker.shouldTrackingFull()) {
+                    if (acquire16.isEmpty()) {
+                        full32 = detect(gray, params.fullMinTagPx(), 0, 0);
+                    }
+                    tracker.markTrackingFull();
+                }
             }
 
             // First listed wins: prefer 16-px crops, then acquire, then full-frame 32.
@@ -193,13 +214,33 @@ public class NapaDetectionPipe
             if (detector == 0) {
                 logger.error("Failed to create NAPA detector for " + familyName);
             }
-            tracker = new NapaTrackingCrops(newParams.cropMarginPx(), 72, newParams.acquireEvery());
-        } else if (params == null
-                || params.cropMarginPx() != newParams.cropMarginPx()
-                || params.acquireEvery() != newParams.acquireEvery()) {
-            tracker = new NapaTrackingCrops(newParams.cropMarginPx(), 72, newParams.acquireEvery());
+            tracker = newTracker(newParams);
+        } else if (params == null || !sameTrackerParams(params, newParams)) {
+            tracker = newTracker(newParams);
         }
         super.setParams(newParams);
+    }
+
+    private static boolean sameTrackerParams(
+            NapaDetectionPipeParams a, NapaDetectionPipeParams b) {
+        return a.cropMarginPx() == b.cropMarginPx()
+                && a.cropExpandPx() == b.cropExpandPx()
+                && a.acquireEvery() == b.acquireEvery()
+                && a.emptyFullEvery() == b.emptyFullEvery()
+                && a.trackingFullEvery() == b.trackingFullEvery()
+                && a.emptyAcquireEvery() == b.emptyAcquireEvery()
+                && a.dropAfterMisses() == b.dropAfterMisses();
+    }
+
+    private static NapaTrackingCrops newTracker(NapaDetectionPipeParams p) {
+        return new NapaTrackingCrops(
+                p.cropMarginPx(),
+                p.cropExpandPx(),
+                p.acquireEvery(),
+                p.emptyFullEvery(),
+                p.trackingFullEvery(),
+                p.emptyAcquireEvery(),
+                p.dropAfterMisses());
     }
 
     @Override
@@ -216,7 +257,12 @@ public class NapaDetectionPipe
             int fullMinTagPx,
             int cropMinTagPx,
             int cropMarginPx,
+            int cropExpandPx,
             int acquireEvery,
+            int emptyFullEvery,
+            int trackingFullEvery,
+            int emptyAcquireEvery,
+            int dropAfterMisses,
             int maxHamming,
             boolean useCrops) {}
 }

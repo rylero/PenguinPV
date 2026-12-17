@@ -31,6 +31,13 @@ nativeUtils.setSinglePrintPerPlatform()
 
 def externalLicensesFolder = file("$rootDir/ExternalLicenses")
 
+if (project.configurations.findByName("nativeArtifacts") == null) {
+    project.configurations.create("nativeArtifacts") {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+
 // Enable builds for all platforms.
 model {
     components {
@@ -147,6 +154,7 @@ ext.createComponentZipTasks = { components, names, base, type, project, func ->
         if (key.contains(wpilibTools.getPlatformMapper().getWpilibClassifier()) && !key.contains("debug") && !key.contains("static")) {
             // For more information, see https://docs.gradle.org/current/userguide/variant_model.html and the outgoingVariants task
             project.artifacts.add("wpilibNatives", task)
+            project.artifacts.add("nativeArtifacts", task)
         } else {
             project.artifacts {
                 task

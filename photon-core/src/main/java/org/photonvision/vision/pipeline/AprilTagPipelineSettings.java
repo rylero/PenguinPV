@@ -19,6 +19,7 @@ package org.photonvision.vision.pipeline;
 
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.apriltag.NapaMode;
+import org.photonvision.vision.frame.FrameDivisor;
 import org.photonvision.vision.target.TargetModel;
 
 public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
@@ -48,8 +49,38 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
 
     public int napaCropMarginPx = 64;
 
-    /** Full-frame 16-px acquire sweep period, so tags smaller than 32 px can enter the tracker. */
+    /**
+     * Full-frame crop-min acquire sweep while tags are tracked, so smaller/new tags can enter.
+     * {@code 0} disables it.
+     */
     public int napaAcquireEvery = 8;
+
+    /**
+     * Full-frame full-min search period when the tracker is empty (or when crops are off). {@code 1}
+     * is every empty frame; {@code 0} disables it.
+     */
+    public int napaEmptyFullEvery = 1;
+
+    /**
+     * Full-frame full-min search period while tags are tracked. {@code 0} disables it (crop + acquire
+     * only).
+     */
+    public int napaTrackingFullEvery = 0;
+
+    /**
+     * Full-frame crop-min search period when the tracker is empty. {@code 0} disables it (empty
+     * frames stay on the cheap full-min pass).
+     */
+    public int napaEmptyAcquireEvery = 0;
+
+    /** Extra crop padding per consecutive miss, in pixels. */
+    public int napaCropExpandPx = 72;
+
+    /**
+     * Drop a tracked id after this many missed frames. {@code 0} means {@code acquireEvery + 2} (or
+     * 10 if acquire is disabled).
+     */
+    public int napaDropAfterMisses = 0;
 
     /** Meter tag pixels and nudge manual exposure. Off by default. */
     public boolean tagExposureAssistant = false;
@@ -69,6 +100,8 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         cameraExposureRaw = 20;
         cameraAutoExposure = false;
         ledMode = false;
+        blockForFrames = false;
+        streamingFrameDivisor = FrameDivisor.QUARTER;
     }
 
     @Override
@@ -95,6 +128,11 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         result = prime * result + napaCropMinTagPx;
         result = prime * result + napaCropMarginPx;
         result = prime * result + napaAcquireEvery;
+        result = prime * result + napaEmptyFullEvery;
+        result = prime * result + napaTrackingFullEvery;
+        result = prime * result + napaEmptyAcquireEvery;
+        result = prime * result + napaCropExpandPx;
+        result = prime * result + napaDropAfterMisses;
         result = prime * result + (tagExposureAssistant ? 1231 : 1237);
         temp = Double.doubleToLongBits(tagExposureMaxRaw);
         result = prime * result + (int) (temp ^ (temp >>> 32));
@@ -125,6 +163,11 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         if (napaCropMinTagPx != other.napaCropMinTagPx) return false;
         if (napaCropMarginPx != other.napaCropMarginPx) return false;
         if (napaAcquireEvery != other.napaAcquireEvery) return false;
+        if (napaEmptyFullEvery != other.napaEmptyFullEvery) return false;
+        if (napaTrackingFullEvery != other.napaTrackingFullEvery) return false;
+        if (napaEmptyAcquireEvery != other.napaEmptyAcquireEvery) return false;
+        if (napaCropExpandPx != other.napaCropExpandPx) return false;
+        if (napaDropAfterMisses != other.napaDropAfterMisses) return false;
         if (tagExposureAssistant != other.tagExposureAssistant) return false;
         if (Double.doubleToLongBits(tagExposureMaxRaw)
                 != Double.doubleToLongBits(other.tagExposureMaxRaw)) return false;

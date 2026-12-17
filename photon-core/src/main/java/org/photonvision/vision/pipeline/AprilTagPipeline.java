@@ -124,7 +124,12 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
                             settings.napaFullMinTagPx,
                             settings.napaCropMinTagPx,
                             settings.napaCropMarginPx,
+                            settings.napaCropExpandPx,
                             settings.napaAcquireEvery,
+                            settings.napaEmptyFullEvery,
+                            settings.napaTrackingFullEvery,
+                            settings.napaEmptyAcquireEvery,
+                            settings.napaDropAfterMisses,
                             settings.napaMaxHamming,
                             settings.napaUseCrops));
         }
@@ -269,27 +274,29 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         var fpsResult = calculateFPSPipe.run(null);
         var fps = fpsResult.output;
 
-        var gray = frame.processedImage.getMat();
-        List<int[]> rois = new ArrayList<>();
-        for (var detection : usedDetections) {
-            var roi = TagExposureMeter.roiFromCorners(detection.getCorners(), gray.cols(), gray.rows());
-            if (roi != null) {
-                rois.add(roi);
-            }
-        }
-        long now = System.nanoTime();
-        boolean liveTags = !rois.isEmpty();
-        if (liveTags) {
-            lastExposureRois = rois;
-            lastExposureRoiNanos = now;
-        } else if (now - lastExposureRoiNanos > 2_000_000_000L) {
-            lastExposureRois = List.of();
-        }
         var result =
                 new CVPipelineResult(
                         frame.sequenceID, sumPipeNanosElapsed, fps, targetList, multiTagResult, frame);
-        result.tagExposure =
-                TagExposureMeter.measure(gray, liveTags ? rois : lastExposureRois, liveTags);
+        if (settings.tagExposureAssistant) {
+            var gray = frame.processedImage.getMat();
+            List<int[]> rois = new ArrayList<>();
+            for (var detection : usedDetections) {
+                var roi = TagExposureMeter.roiFromCorners(detection.getCorners(), gray.cols(), gray.rows());
+                if (roi != null) {
+                    rois.add(roi);
+                }
+            }
+            long now = System.nanoTime();
+            boolean liveTags = !rois.isEmpty();
+            if (liveTags) {
+                lastExposureRois = rois;
+                lastExposureRoiNanos = now;
+            } else if (now - lastExposureRoiNanos > 2_000_000_000L) {
+                lastExposureRois = List.of();
+            }
+            result.tagExposure =
+                    TagExposureMeter.measure(gray, liveTags ? rois : lastExposureRois, liveTags);
+        }
         return result;
     }
 
@@ -304,6 +311,11 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         settings.napaAcquireEvery = mode.acquireEvery;
         settings.napaUseCrops = mode.useCrops;
         settings.napaMaxHamming = mode.maxHamming;
+        settings.napaEmptyFullEvery = 1;
+        settings.napaTrackingFullEvery = 0;
+        settings.napaEmptyAcquireEvery = 0;
+        settings.napaCropExpandPx = 72;
+        settings.napaDropAfterMisses = 0;
     }
 
     @Override

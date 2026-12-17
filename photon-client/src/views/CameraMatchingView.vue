@@ -10,6 +10,7 @@ import {
   type PVCameraInfo
 } from "@/types/SettingTypes";
 import { axiosPost, getResolutionString } from "@/lib/PhotonUtils";
+import PvSelect from "@/components/common/pv-select.vue";
 import PhotonCameraStream from "@/components/app/photon-camera-stream.vue";
 import PvDeleteModal from "@/components/common/pv-delete-modal.vue";
 import PvCameraInfoCard from "@/components/common/pv-camera-info-card.vue";
@@ -33,17 +34,32 @@ const activateModule = async (moduleUniqueName: string) => {
 };
 
 const assigningCamera = ref(false);
+const selectedKitByPath = ref<Record<string, string>>({});
+
 const assignCamera = async (cameraInfo: PVCameraInfo) => {
   if (assigningCamera.value) return;
   assigningCamera.value = true;
 
   const payload = {
-    cameraInfo: cameraInfo
+    cameraInfo: cameraInfo,
+    kitName: selectedKitByPath.value[cameraInfo.uniquePath] || kitHintFor(cameraInfo.uniquePath)?.kitName || ""
   };
 
   await axiosPost("/utils/assignUnmatchedCamera", "assign an unmatched camera", payload);
   assigningCamera.value = false;
 };
+
+const kitHintFor = (uniquePath: string | undefined) =>
+  useStateStore().vsmState.kitHints?.find((hint) => hint.uniquePath === uniquePath);
+
+const savedKits = computed(() => useStateStore().vsmState.kits || []);
+const kitSelectItems = computed(() => [
+  { name: "New camera (no saved calibration)", value: "" },
+  ...savedKits.value.map((kit) => ({
+    name: `${kit.kitName}${kit.calCount ? ` · ${kit.calCount} cal` : ""}${kit.serial ? ` · ${kit.serial}` : ""}`,
+    value: kit.kitName
+  }))
+]);
 
 const deactivatingModule = ref(false);
 const deactivateModule = async (cameraUniqueName: string) => {
@@ -170,6 +186,10 @@ const getMatchedDevice = (info: PVCameraInfo | undefined): PVCameraInfo => {
                   <td>{{ module.pipelineNicknames.join(", ") }}</td>
                 </tr>
                 <tr>
+                  <td>Physical name</td>
+                  <td>{{ module.kitName || "Not set" }}</td>
+                </tr>
+                <tr>
                   <td>Calibrations</td>
                   <td>
                     {{
@@ -271,6 +291,10 @@ const getMatchedDevice = (info: PVCameraInfo | undefined): PVCameraInfo => {
                   </td>
                 </tr>
                 <tr>
+                  <td>Physical name</td>
+                  <td>{{ module.kitName || "Not set" }}</td>
+                </tr>
+                <tr>
                   <td>Pipelines</td>
                   <td>{{ module.pipelineNicknames.join(", ") }}</td>
                 </tr>
@@ -351,6 +375,28 @@ const getMatchedDevice = (info: PVCameraInfo | undefined): PVCameraInfo => {
           <v-card-subtitle>Status: Unassigned</v-card-subtitle>
           <v-card-text class="pt-3">
             <span style="word-break: break-all">{{ camera?.path }}</span>
+            <v-chip
+              v-if="kitHintFor(camera.uniquePath)"
+              class="mt-3"
+              color="buttonActive"
+              label
+              size="small"
+            >
+              Known camera: {{ kitHintFor(camera.uniquePath)?.kitName }}
+              <span v-if="kitHintFor(camera.uniquePath)?.calCount">
+                · {{ kitHintFor(camera.uniquePath)?.calCount }} cal</span
+              >
+            </v-chip>
+            <pv-select
+              v-else-if="savedKits.length"
+              class="mt-3"
+              :model-value="selectedKitByPath[camera.uniquePath] || ''"
+              label="Load saved kit"
+              tooltip="Attach a previously named physical camera so this spare reloads that calibration"
+              :items="kitSelectItems"
+              :select-cols="8"
+              @update:model-value="(value) => (selectedKitByPath[camera.uniquePath] = value)"
+            />
           </v-card-text>
           <v-card-text class="pt-0">
             <v-row>

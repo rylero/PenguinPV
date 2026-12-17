@@ -25,7 +25,9 @@ import org.wpilib.vision.camera.*;
 import org.wpilib.vision.stream.CameraServer;
 
 public class MJPGFrameConsumer implements AutoCloseable {
-    private static final double MAX_FRAMERATE = -1;
+    // HUD/MJPEG is for humans. Encoding every 1280x800 detection frame is why
+    // AprilTag FPS collapsed vs PenguinVision's capped preview.
+    private static final double MAX_FRAMERATE = 15;
     private static final long MAX_FRAME_PERIOD_NS = Math.round(1e9 / MAX_FRAMERATE);
 
     private long lastFrameTimeNs;
