@@ -107,13 +107,11 @@ def main() -> None:
     control_file = control_staging / "control"
     control_file.write_text(
         "".join(
-            f"Version: {version}
-" if line.startswith("Version:") else line
+            f"Version: {version}\n" if line.startswith("Version:") else line
             for line in control_file.read_text(encoding="utf-8").splitlines(keepends=True)
         ),
         encoding="utf-8",
-        newline="
-",
+        newline="\n",
     )
 
     data_tar = tar_bytes(staging)
