@@ -7,6 +7,7 @@ import {
   PVUsbCamera,
   PVCSICamera,
   PVFileCamera,
+  PVSimStreamCamera,
   type PVCameraInfo
 } from "@/types/SettingTypes";
 import type { WebsocketCameraSettingsUpdate } from "@/types/WebsocketDataTypes";
@@ -372,6 +373,7 @@ const getMatchedDevice = (info: PVCameraInfo | undefined): PVCameraInfo => {
           <span v-if="camera.type === PVUsbCamera">USB Camera:</span>
           <span v-else-if="camera.type === PVCSICamera">CSI Camera:</span>
           <span v-else-if="camera.type === PVFileCamera">File Camera:</span>
+          <span v-else-if="camera.type === PVSimStreamCamera">Sim Stream Camera:</span>
           <span v-else>Unknown Camera:</span>
           &nbsp;<span>{{ camera.name }}</span>
         </div>

@@ -89,3 +89,17 @@ task writeCurrentVersion {
 sourceSets.main.java.srcDir "${buildDir}/generated/java/"
 
 compileJava.dependsOn writeCurrentVersion
+
+// Robot-side stand-in for the sim stream lockstep protocol (docs/sim-stream-camera.md).
+// e.g. ./gradlew :photon-core:runSimStreamHarness -PharnessArgs="--pv-jar path/to/photonvision.jar --runs 2"
+tasks.register('runSimStreamHarness', JavaExec) {
+    description = 'Serves AprilTag frames to PhotonVision over the sim stream protocol in lockstep'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.photonvision.simstream.SimStreamLockstepHarness'
+    systemProperty 'jsonb.disableAdapterSpi', 'true'
+    workingDir = rootDir
+    if (project.hasProperty('harnessArgs')) {
+        args project.property('harnessArgs').toString().trim().split(/\s+/)
+    }
+}

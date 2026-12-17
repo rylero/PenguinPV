@@ -78,9 +78,10 @@ export type ConfigurableNetworkSettings = Omit<
 export const PVUsbCamera = "PVCameraInfo.PVUsbCameraInfo";
 export const PVCSICamera = "PVCameraInfo.PVCSICameraInfo";
 export const PVFileCamera = "PVCameraInfo.PVFileCameraInfo";
+export const PVSimStreamCamera = "PVCameraInfo.PVSimStreamCameraInfo";
 
 interface PVCameraInfoBase {
-  type: typeof PVUsbCamera | typeof PVCSICamera | typeof PVFileCamera;
+  type: typeof PVUsbCamera | typeof PVCSICamera | typeof PVFileCamera | typeof PVSimStreamCamera;
   path: string;
   name: string;
   uniquePath: string;
@@ -100,8 +101,11 @@ export interface PVCSICameraInfo extends PVCameraInfoBase {
 export interface PVFileCameraInfo extends PVCameraInfoBase {
   type: typeof PVFileCamera;
 }
+export interface PVSimStreamCameraInfo extends PVCameraInfoBase {
+  type: typeof PVSimStreamCamera;
+}
 
-export type PVCameraInfo = PVUsbCameraInfo | PVCSICameraInfo | PVFileCameraInfo;
+export type PVCameraInfo = PVUsbCameraInfo | PVCSICameraInfo | PVFileCameraInfo | PVSimStreamCameraInfo;
 
 export interface CameraKitHint {
   uniquePath: string;
