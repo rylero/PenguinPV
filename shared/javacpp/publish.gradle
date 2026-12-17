@@ -99,11 +99,9 @@ model {
                 if (project.hasProperty('copyOfflineArtifacts')) {
                     url(localMavenURL)
                 } else {
-                    url(photonMavenURL)
-                    credentials {
-                        username 'ghactions'
-                        password System.getenv("ARTIFACTORY_API_KEY")
-                    }
+                    // PenguinPV publishes to its own static repo, never maven.photonvision.org.
+                    name "PenguinPV"
+                    url(penguinMavenRepo)
                 }
             }
         }

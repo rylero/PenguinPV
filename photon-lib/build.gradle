@@ -159,8 +159,9 @@ cppHeadersZip {
     }
 }
 
-def photonlibFileInput = file("src/generate/photonlib.json.in")
-ext.photonlibFileOutput = file("$buildDir/generated/vendordeps/photonlib.json")
+// PenguinPV: the vendordep is PenguinPV.json, pointing at the PenguinPV maven repo (penguin.properties).
+def photonlibFileInput = file("src/generate/PenguinPV.json.in")
+ext.photonlibFileOutput = file("$buildDir/generated/vendordeps/PenguinPV.json")
 
 task generateVendorJson() {
     description = "Generates the vendor JSON file"
@@ -179,6 +180,7 @@ task generateVendorJson() {
     def read = photonlibFileInput.text
             .replace('${photon_version}', pubVersion)
             .replace('${wpilib_year}', wpilibYear)
+            .replace('${penguin_maven_url}', penguinMavenUrl)
     photonlibFileOutput.text = read
 
     outputs.upToDateWhen { false }
@@ -300,7 +302,8 @@ if (!project.hasProperty('copyOfflineArtifacts')) {
             vendorjson(MavenPublication) {
                 artifact vendorJson
 
-                artifactId = "${nativeName}-json"
+                // Not photonlib-json: that coordinate belongs to upstream.
+                artifactId = "PenguinPV-json"
                 groupId = "org.photonvision"
                 version = "1.0"
             }

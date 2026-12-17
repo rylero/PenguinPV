@@ -30,9 +30,10 @@ ext.localMavenURL = file("$project.buildDir/outputs/maven")
 ext.allOutputsFolder = file("$project.buildDir/outputs")
 
 ext {
-    wpilibVersion = "2027.0.0-alpha-8"
+    // WPILib and OpenCV come from penguin.properties (see PENGUIN.md).
+    wpilibVersion = penguinWpilibVersion
     mrclibVersion = "2027.1.0-alpha-1-116-g5288562"
-    openCVversion = "2027-4.13.0-4"
+    openCVversion = penguinOpenCVversion
     ejmlVersion = "0.46.0";
     oshiVersion = "7.8.0";
     avajeJsonbVersion = "3.15";
@@ -47,6 +48,7 @@ ext {
     wpilibYear = "2027_alpha7"
     mrcalVersion = "dev-v2027.0.2-12-gdc31176";
 
+    // versionString is set from penguin.properties in settings.gradle.
     pubVersion = versionString
     isDev = pubVersion.startsWith("dev")
 
@@ -56,10 +58,15 @@ ext {
     println("Building for platform " + jniPlatform + " wpilib: " + wpilibNativeName)
     println("Using Wpilib: " + wpilibVersion)
     println("Using OpenCV: " + openCVversion)
+    println("PenguinPV version: " + versionString)
 
 
-    photonMavenURL = 'https://maven.photonvision.org/' + (isDev ? 'snapshots' : 'releases');
-    println("Publishing Photonlib to " + photonMavenURL)
+    // Where `publish` writes the static maven repo, and the URL PenguinPV.json tells robot
+    // projects to fetch from. See penguin.properties and PENGUIN.md.
+    penguinMavenUrl = penguinMavenUrlProp.replaceAll('/+$', '')
+    penguinMavenRepo = file(project.findProperty('penguinMavenRepo')
+            ?: (penguinMavenUrl.startsWith('file:') ? new URI(penguinMavenUrl) : "$buildDir/penguin-maven"))
+    println("Publishing PenguinPV to " + penguinMavenRepo + " (robot projects fetch from " + penguinMavenUrl + ")")
 }
 
 spotless {
@@ -115,5 +122,20 @@ subprojects {
         options.addStringOption("docencoding", "utf-8")
         options.addStringOption("encoding", "utf-8")
         options.addBooleanOption("Xdoclint/package:-org.photonvision.proto,-org.photonvision.struct,-org.photonvision.targeting.proto,-org.photonvision.jni", true)
+    }
+}
+
+// PenguinPV: publish photonlib (Java + C++ + JNI for the current build platform) and the
+// PenguinPV.json vendordep into the static maven repo. Run once per platform; see PENGUIN.md.
+tasks.register('publishPenguinPV') {
+    group = "PenguinPV"
+    description = "Publishes photon-targeting, photon-lib and PenguinPV.json to penguinMavenRepo."
+    dependsOn ':photon-targeting:publish', ':photon-lib:publish'
+    doLast {
+        copy {
+            from project(':photon-lib').ext.photonlibFileOutput
+            into penguinMavenRepo
+        }
+        println("Published PenguinPV ${versionString} to ${penguinMavenRepo}")
     }
 }

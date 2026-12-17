@@ -16,3 +16,17 @@ include 'photon-server'
 include 'photon-lib'
 include 'photon-serde-tests'
 include 'photon-docs'
+
+// PenguinPV: derive one version for every project from penguin.properties, before any build
+// script runs. The WpilibTools plugin only falls back to `git describe` when versionString is
+// unset, which on this fork would give dev-unknown or dev-<tag>-<n>-g<sha>.
+def penguinProps = new Properties()
+file("penguin.properties").withInputStream { penguinProps.load(it) }
+gradle.beforeProject { p ->
+    def penguin = { String key -> (p.findProperty(key) ?: penguinProps.getProperty(key))?.toString()?.trim() }
+    p.ext.penguinWpilibVersion = penguin("penguinWpilibVersion")
+    p.ext.penguinOpenCVversion = penguin("penguinOpenCVversion")
+    p.ext.penguinBuild = penguin("penguinBuild")
+    p.ext.penguinMavenUrlProp = penguin("penguinMavenUrl")
+    p.ext.versionString = "v${p.ext.penguinWpilibVersion}-penguin.${p.ext.penguinBuild}".toString()
+}

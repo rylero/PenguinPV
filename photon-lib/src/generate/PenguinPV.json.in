@@ -1,14 +1,20 @@
 {
-  "fileName": "photonlib.json",
-  "name": "photonlib",
+  "fileName": "PenguinPV.json",
+  "name": "PenguinPV",
   "version": "${photon_version}",
-  "uuid": "515fe07e-bfc6-11fa-b3de-0242ac130004",
+  "uuid": "9036738a-0289-44b6-ac81-872baecf555d",
   "wpilibYear": "${wpilib_year}",
   "mavenUrls": [
-    "https://maven.photonvision.org/repository/internal",
-    "https://maven.photonvision.org/repository/snapshots"
+    "${penguin_maven_url}"
   ],
-  "jsonUrl": "https://maven.photonvision.org/repository/internal/org/photonvision/photonlib-json/1.0/photonlib-json-1.0.json",
+  "jsonUrl": "${penguin_maven_url}/org/photonvision/PenguinPV-json/1.0/PenguinPV-json-1.0.json",
+  "conflictsWith": [
+    {
+      "uuid": "515fe07e-bfc6-11fa-b3de-0242ac130004",
+      "errorMessage": "PenguinPV replaces upstream photonlib. Remove photonlib.json from vendordeps.",
+      "offlineFileName": "photonlib.json"
+    }
+  ],
   "requires": [
     {
       "uuid": "19049c8a-7635-4aca-aa7d-1fdde2c10eed",
