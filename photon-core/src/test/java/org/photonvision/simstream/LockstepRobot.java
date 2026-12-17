@@ -71,6 +71,13 @@ public class LockstepRobot implements AutoCloseable {
                     return r;
                 }
                 // Anything else is a result no frame of ours asked for (or a duplicate)
+                System.out.println(
+                        "Stray result while waiting for seq "
+                                + seq
+                                + ": seq="
+                                + r.metadata.sequenceID
+                                + " capNs="
+                                + r.metadata.captureTimestampNanos);
                 strays.add(r);
             }
             Thread.sleep(1);
@@ -83,6 +90,20 @@ public class LockstepRobot implements AutoCloseable {
                         + " ns) within "
                         + timeout.toMillis()
                         + " ms");
+    }
+
+    /**
+     * Drops results that arrived before the first frame was sent. A new NT subscriber receives the
+     * topic's current value, which can be the last result of an earlier PhotonVision session.
+     *
+     * @return The discarded results
+     */
+    public List<PhotonPipelineResult> discardPending() {
+        var discarded = new ArrayList<PhotonPipelineResult>();
+        for (var change : results.getAllChanges()) {
+            if (change.value != null) discarded.add(change.value);
+        }
+        return discarded;
     }
 
     /** Results received that didn't match the frame being waited on. */

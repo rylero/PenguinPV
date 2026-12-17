@@ -29,13 +29,13 @@ import org.photonvision.common.util.TestUtils;
 import org.wpilib.networktables.NetworkTableInstance;
 
 /**
- * Stand-in for the robot side of the sim stream protocol, for testing against the real
- * PhotonVision jar. Acts as the NT server, serves a deterministic AprilTag frame sequence over
- * MJPEG with robot-time headers, and runs the lockstep (send frame N, wait for its result).
+ * Stand-in for the robot side of the sim stream protocol, for testing against the real PhotonVision
+ * jar. Acts as the NT server, serves a deterministic AprilTag frame sequence over MJPEG with
+ * robot-time headers, and runs the lockstep (send frame N, wait for its result).
  *
  * <p>With {@code --pv-jar}, launches the jar headless (fresh config dir per run), repeats for
- * {@code --runs} runs and checks that every run produced byte-identical results. Without it,
- * prints the command to start PhotonVision by hand and does one run.
+ * {@code --runs} runs and checks that every run produced byte-identical results. Without it, prints
+ * the command to start PhotonVision by hand and does one run.
  *
  * <p>Run via {@code ./gradlew :photon-core:runSimStreamHarness -PharnessArgs="..."}. See
  * docs/sim-stream-camera.md.
@@ -171,6 +171,15 @@ public final class SimStreamLockstepHarness {
                 Thread.sleep(50);
             }
             System.out.println("PhotonVision connected; running lockstep");
+            // The NT server keeps the topic's last value, so a new subscriber can start with the
+            // final result of an earlier session. A robot should ignore such results the same way.
+            for (var stale : robot.discardPending()) {
+                System.out.println(
+                        "Ignoring result from before frame 0: seq="
+                                + stale.metadata.sequenceID
+                                + " capNs="
+                                + stale.metadata.captureTimestampNanos);
+            }
 
             int withTargets = 0;
             int multitag = 0;

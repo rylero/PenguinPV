@@ -121,8 +121,11 @@ Implementation notes for the robot side:
 - Raw frames come from `PhotonCameraSim.enableRawStream(true)` and `getVideoSimFrameRaw()` (an
   OpenCV `Mat`, BGR). Encode it with `Imgcodecs.imencode(".jpg" | ".png", ...)`. Both encodings
   are deterministic. PNG is lossless, while JPEG (quality ~90–95) is smaller and faster.
-- Ignore results whose capture time isn't the one you're waiting for (none are expected), and
-  log them.
+- Before sending frame 0, drain and ignore whatever the waiter's subscriber already holds. A new
+  NT subscriber receives the topic's current value, which can be the last result of an earlier
+  PhotonVision session.
+- After that, ignore results whose capture time isn't the one you're waiting for (none are
+  expected), and log them.
 - NAPA's tracking uses previous frames. That works because frames arrive in order with none
   dropped. Restarting the robot without restarting PV continues NAPA's state from the last run,
   so for reproducible runs, restart PV (or start from a fresh config dir) with the robot.
@@ -141,7 +144,7 @@ java -jar photonvision-<version>-<platform>.jar \
 
 | Flag | Meaning |
 | --- | --- |
-| `--sim-camera <nickname>=<url>` | Repeatable. Creates camera config `<nickname>` (unique name = nickname = the NT camera name) if missing, or updates its URL and re-enables it. A new camera gets an AprilTag 36h11, 6.5 in, 3D + multi-tag pipeline. An existing one keeps its pipelines, so UI edits persist in the config folder. Refuses to take over a non-sim camera with the same name. |
+| `--sim-camera <nickname>=<url>` | Repeatable. Creates camera config `<nickname>` (unique name = nickname = the NT camera name) if missing, or updates its URL and re-enables it. A new camera gets an AprilTag 36h11, 6.5 in, 3D + multi-tag pipeline using the default detector (NAPA on `penguin/main`). An existing one keeps its pipelines, so UI edits persist in the config folder. Refuses to take over a non-sim camera with the same name. |
 | `--sim-camera-calibration <nickname>=<cal>` | Repeatable. `<cal>` is either PV's calibration JSON (`*.json`, as exported from the UI) or the compact form `<w>x<h>:<fx>,<fy>,<cx>,<cy>[:<d0>,<d1>,...]` (OpenCV distortion order, ≥ 4 coefficients, zero if omitted). It replaces any calibration at that resolution. Feed it `SimCameraProperties.getIntrinsics()` / `getDistCoeffs()` (8 coefficients) and the resolution you render at. |
 | `--field-layout <path>` | AprilTag field layout to use (WPILib `Field` JSON, the same format the UI uploads, e.g. `Field.loadField(...).getJson()`). Without it PV uses its saved layout (WPILib's default field on a fresh config). The robot can also publish the JSON to NT topic `/photonvision/field_layout`, but that is asynchronous; use the flag for reproducible runs. |
 | `--nt-server <address>` | NT server to connect to, instead of the saved team number. Use `127.0.0.1` for a local robot sim. |
@@ -190,6 +193,18 @@ launches of the real jar, 60 frames each, gave byte-identical result logs (same 
 frame had targets and a multi-tag result, capture and publish timestamps matched exactly, and
 there were no stray results. Throughput was about 22–26 lockstep frames/s at 800x450, with
 dozens of tags per frame.
+
+With NAPA (2026-12-17, on `penguin/main`, NAPA as the default AprilTag algorithm, preset
+`Track32_16`, WPILib 2027.0.0-alpha-7): two batches of 3 fresh jar launches, 60 frames each. All 6
+result logs were byte-identical. Every frame had targets and 59/60 had a multi-tag result. Capture
+and publish timestamps matched exactly. Throughput was about 35–44 lockstep frames/s. NAPA's
+tracking crops carry state between frames, and in-order, drop-free delivery keeps that
+reproducible. In one earlier run the harness's waiter received a single result that matched no
+frame. It didn't recur in 6 later runs, and the harness now drains results received before
+frame 0 and logs any stray.
+
+Not covered by determinism: the tag exposure assistant (`tagExposureAssistant`) holds its ROIs
+for 2 s of *wall* time. It feeds only the exposure reading shown in the UI, never NT results, targets or poses.
 
 Finding: with the upstream default of 4 detector threads, two runs gave the same detections with
 the same values (and the same multi-tag result), but **detections sharing a tag ID came out in a
