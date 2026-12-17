@@ -166,14 +166,30 @@ Checked by:
 - `SimStreamLockstepHarness` against the real jar, launching PV fresh for each run:
 
   ```sh
-  ./gradlew :photon-server:shadowJar -x buildAndCopyUI
+  ./gradlew :photon-server:shadowJar
   ./gradlew :photon-core:runSimStreamHarness \
       -PharnessArgs="--pv-jar photon-server/build/libs/<jar> --runs 2 --frames 60"
   ```
 
+  Build notes:
+  - Skipping the UI with `-x buildAndCopyUI` works only if
+    `photon-server/src/main/resources/web/index.html` exists (any placeholder; it is gitignored).
+    Otherwise the server exits at startup.
+  - On Windows and macOS the jar contains `photontargetingJNI` only if photon-targeting's host
+    component zip is built in the same Gradle invocation. Add e.g.
+    `:photon-targeting:_GROUP_org_photonvision_photontargeting_ID_photontargeting-cpp_CLS-windowsx86-64`.
+    CI gets it through `photon-targeting:build`. Without it, PV dies when it creates the time
+    sync client.
+
   It prints `DETERMINISM OK` or the first differing frame, and writes the per-frame results to
   `build/sim-stream-harness/run<N>.txt` and PV's output to `.../pv-run<N>/`. Without `--pv-jar`
   it prints the PV command line for you to run by hand.
+
+Result (2026-12-17, Windows, WPILib 2027.0.0-alpha-8, upstream AprilTag pipeline): two fresh
+launches of the real jar, 60 frames each, gave byte-identical result logs (same SHA-256). Every
+frame had targets and a multi-tag result, capture and publish timestamps matched exactly, and
+there were no stray results. Throughput was about 22–26 lockstep frames/s at 800x450, with
+dozens of tags per frame.
 
 Finding: with the upstream default of 4 detector threads, two runs gave the same detections with
 the same values (and the same multi-tag result), but **detections sharing a tag ID came out in a
