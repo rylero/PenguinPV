@@ -15,7 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include <mutex>
 #include <string>
 
@@ -126,6 +128,8 @@ TjApi& turboJpegApi() {
     static TjApi api;
     static std::once_flag once;
     std::call_once(once, [] {
+#ifndef _WIN32
+        // turbojpeg is only looked up on Linux; elsewhere decodeFrame uses cv::imdecode.
         const char* paths[] = {"/opt/photon-napa/lib/libturbojpeg.so.0", "libturbojpeg.so.0",
                                "libturbojpeg.so", nullptr};
         for (int i = 0; paths[i]; ++i) {
@@ -149,6 +153,7 @@ TjApi& turboJpegApi() {
         } else {
             std::fprintf(stderr, "[CscoreExtras] turbojpeg gray decode enabled\n");
         }
+#endif
     });
     return api;
 }
