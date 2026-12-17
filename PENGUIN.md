@@ -60,7 +60,7 @@ fails with `UnsatisfiedLinkError`. Likewise, run photon-core tests together with
 
 ```
 gradlew publishPenguinPV                                            # host platform (winx64: sim)
-gradlew publishPenguinPV -PArchOverride=linuxsystemcore             # robot natives (SystemCore)
+gradlew publishPenguinPV -Ponlylinuxsystemcore                      # robot natives (SystemCore)
 ```
 
 This writes a static Maven repo with `org.photonvision:photonlib-java`, `photontargeting-java`,
