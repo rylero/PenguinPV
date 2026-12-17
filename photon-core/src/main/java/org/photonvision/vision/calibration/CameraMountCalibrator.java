@@ -194,16 +194,14 @@ public class CameraMountCalibrator {
         return robotToCamera;
     }
 
-    private static Transform3d robotToCameraUnchecked(
-            Transform3d cameraToTarget, Layout layout) {
+    private static Transform3d robotToCameraUnchecked(Transform3d cameraToTarget, Layout layout) {
         Pose3d tagToRobot = tagRelativeRobotPose(layout);
         Pose3d tagToCamera = new Pose3d().plus(cameraToTarget.inverse());
         return tagToCamera.minus(tagToRobot);
     }
 
     private static boolean looksBackward(Transform3d robotToCamera) {
-        return new Translation3d(1.0, 0.0, 0.0).rotateBy(robotToCamera.getRotation()).getX()
-                < 0.0;
+        return new Translation3d(1.0, 0.0, 0.0).rotateBy(robotToCamera.getRotation()).getX() < 0.0;
     }
 
     public static PoseDto toDto(int tagId, Transform3d robotToCamera) {
