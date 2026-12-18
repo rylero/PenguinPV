@@ -20,9 +20,18 @@ package org.photonvision.vision.apriltag;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.photonvision.common.LoadJNI;
 
 public class NapaDetectionsTest {
+    // homographyFromCorners builds OpenCV Mats, and forkEvery = 1 gives this class its own JVM,
+    // so nothing else loads the natives for it
+    @BeforeAll
+    public static void load() {
+        LoadJNI.loadLibraries();
+    }
+
     @Test
     public void reordersOpencvToUpstreamAndShiftsHalfPixel() {
         // OpenCV order: p1, p0, p3, p2
