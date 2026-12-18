@@ -66,8 +66,8 @@ public class NapaTrackingCropsTest {
     }
 
     /**
-     * Found by ChillOutRobot's full-vision sim: the tracker starts empty (no acquire scan runs then),
-     * picks up a tag, and from then on the tracking acquire must still come due. A ++ on the
+     * Found by ChillOutRobot's full-vision sim: the tracker starts empty (no acquire scan runs
+     * then), picks up a tag, and from then on the tracking acquire must still come due. A ++ on the
      * initial MAX_VALUE wrapped to MIN_VALUE, so it never did, and new tags away from the tracked
      * ones were never acquired.
      */
