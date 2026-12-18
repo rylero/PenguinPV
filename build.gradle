@@ -129,8 +129,8 @@ subprojects {
 // PenguinPV.json vendordep into the static maven repo. Run once per platform; see PENGUIN.md.
 tasks.register('publishPenguinPV') {
     group = "PenguinPV"
-    description = "Publishes photon-targeting, photon-lib and PenguinPV.json to penguinMavenRepo."
-    dependsOn ':photon-targeting:publish', ':photon-lib:publish'
+    description = "Publishes photon-targeting, photon-lib, the server jar and PenguinPV.json to penguinMavenRepo."
+    dependsOn ':photon-targeting:jar', ':photon-targeting:publish', ':photon-lib:publish', ':photon-server:publish'
     doLast {
         copy {
             from project(':photon-lib').ext.photonlibFileOutput

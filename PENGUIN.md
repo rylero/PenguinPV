@@ -64,8 +64,11 @@ gradlew publishPenguinPV -Ponlylinuxsystemcore                      # robot nati
 ```
 
 This writes a static Maven repo with `org.photonvision:photonlib-java`, `photontargeting-java`,
-`photonlib-cpp`, `photontargeting-cpp` (JNI + natives for the platform built) and
-`org.photonvision:PenguinPV-json:1.0`. It also copies `PenguinPV.json` to the repo root. The JSON
+`photonlib-cpp`, `photontargeting-cpp` (JNI + natives for the platform built),
+`org.photonvision:PenguinPV-json:1.0`, and the server jar for the platform built,
+`org.photonvision:photonvision-server:<version>:<platform>` (e.g. `winx86-64`, UI included). A robot
+project can fetch that jar by `PenguinPV.json`'s version to run the real server against its
+simulation (docs/sim-stream-camera.md), so the two can't drift apart. It also copies `PenguinPV.json` to the repo root. The JSON
 artifact id differs from upstream's `photonlib-json` on purpose.
 
 By default the repo is written to the `penguinMavenUrl` folder when that is a `file:` URL,

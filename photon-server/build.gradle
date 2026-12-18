@@ -172,3 +172,32 @@ deploy {
         }
     }
 }
+
+// PenguinPV: publish the server jar next to photonlib, so a robot project can fetch the exact
+// coprocessor build that matches its PenguinPV.json (e.g. to run it against a robot simulation,
+// see docs/sim-stream-camera.md). Coordinates:
+//   org.photonvision:photonvision-server:<versionString>:<platform>   (platform e.g. winx86-64)
+// Published by `publishPenguinPV`, for the platform the jar is built for.
+apply plugin: 'maven-publish'
+
+publishing {
+    publications {
+        server(MavenPublication) {
+            artifact shadowJar
+            groupId = 'org.photonvision'
+            artifactId = 'photonvision-server'
+            version = project.version as String
+        }
+    }
+    repositories {
+        maven {
+            name = "PenguinPV"
+            url = penguinMavenRepo
+        }
+    }
+}
+
+// Without photon-targeting's host natives built first, the jar has no photontargeting JNI (NAPA)
+tasks.named('shadowJar') {
+    mustRunAfter ':photon-targeting:jar', ':photon-targeting:publish'
+}
