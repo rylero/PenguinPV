@@ -624,8 +624,8 @@ public class NapaCornerAuditTest {
 
     /**
      * A tag too small for the full-frame 32-px pass must still be picked up from a cold start in
-     * Track32_16: an empty tracker has no crops, so only the periodic empty-tracker 16-px acquire can
-     * see it. Without it the tag never entered the tracker.
+     * Track32_16: an empty tracker has no crops, so only the periodic empty-tracker 16-px acquire
+     * can see it. Without it the tag never entered the tracker.
      */
     @Test
     public void track32_16AcquiresSmallTagFromColdStart() {

@@ -101,9 +101,9 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
     public int napaDropAfterMisses = 0;
 
     /**
-     * NAPA's {@code fit_tag_edges}: re-fit each tag36h11 tag's corners to all its outer and interior
-     * edges, keeping NAPA's corners when the fit is unsure. Ignored for other families. Presets
-     * don't change it.
+     * NAPA's {@code fit_tag_edges}: re-fit each tag36h11 tag's corners to all its outer and
+     * interior edges, keeping NAPA's corners when the fit is unsure. Ignored for other families.
+     * Presets don't change it.
      */
     public boolean napaFitTagEdges = false;
 
