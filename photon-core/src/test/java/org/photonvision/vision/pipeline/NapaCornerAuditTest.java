@@ -95,6 +95,7 @@ public class NapaCornerAuditTest {
     private static final int MIN_BORDER_CELLS = 22;
     private static final int SHARPENING_X100 = 25;
     private static final int MAX_HAMMING = 3;
+    private static final int SPLIT_TOUCHING = NapaJni.SPLIT_TOUCHING_AUTO;
 
     // Per-corner tolerances against ground truth. A doubled or missing half-pixel shift is a 0.5 px
     // bias and a corner-order bug moves corners by the tag's side, so both fail these comfortably.
@@ -382,6 +383,8 @@ public class NapaCornerAuditTest {
                         MIN_CONTRAST,
                         MIN_BORDER_CELLS,
                         SHARPENING_X100,
+                        SPLIT_TOUCHING,
+                        0,
                         ids,
                         ham,
                         margins,

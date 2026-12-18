@@ -326,6 +326,7 @@ export interface AprilTagPipelineSettings extends PipelineSettings {
   napaTrackingFullEvery: number;
   napaEmptyAcquireEvery: number;
   napaDropAfterMisses: number;
+  napaFitTagEdges: boolean;
   tagExposureAssistant: boolean;
   tagExposureMaxRaw: number;
 }
@@ -365,6 +366,7 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   napaTrackingFullEvery: 0,
   napaEmptyAcquireEvery: 0,
   napaDropAfterMisses: 0,
+  napaFitTagEdges: false,
   tagExposureAssistant: false,
   tagExposureMaxRaw: -1,
   threshWinSizes: { first: 11, second: 91 },

@@ -49,6 +49,8 @@ public class NapaDetectionPipe
     private static final int MIN_CONTRAST = 20;
     private static final int MIN_BORDER_CELLS = 22;
     private static final int SHARPENING_X100 = 25;
+    // Upstream's default ("auto"): split touching shapes only on frames that need it.
+    private static final int SPLIT_TOUCHING = NapaJni.SPLIT_TOUCHING_AUTO;
 
     private long detector;
     private NapaDetectionPipeParams config;
@@ -171,6 +173,8 @@ public class NapaDetectionPipe
                         MIN_CONTRAST,
                         MIN_BORDER_CELLS,
                         SHARPENING_X100,
+                        SPLIT_TOUCHING,
+                        detectOptions(),
                         ids,
                         hammings,
                         margins,
@@ -190,6 +194,13 @@ public class NapaDetectionPipe
             out.add(obs);
         }
         return out;
+    }
+
+    /** {@code fit_tag_edges} is tag36h11-only; NAPA refuses the options call for other families. */
+    private int detectOptions() {
+        return config.fitTagEdges() && "tag36h11".equals(familyName)
+                ? NapaJni.OPTION_FIT_TAG_EDGES
+                : 0;
     }
 
     private static Mat ensureGray(Mat mat) {
@@ -225,7 +236,8 @@ public class NapaDetectionPipe
                         settings.napaEmptyAcquireEvery,
                         settings.napaDropAfterMisses,
                         settings.napaMaxHamming,
-                        settings.napaUseCrops);
+                        settings.napaUseCrops,
+                        settings.napaFitTagEdges);
         String nativeName = newParams.family().getNativeName();
         if (!nativeName.equals(familyName) || detector == 0) {
             if (detector != 0) {
@@ -287,5 +299,6 @@ public class NapaDetectionPipe
             int emptyAcquireEvery,
             int dropAfterMisses,
             int maxHamming,
-            boolean useCrops) {}
+            boolean useCrops,
+            boolean fitTagEdges) {}
 }

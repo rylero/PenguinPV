@@ -100,6 +100,13 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
      */
     public int napaDropAfterMisses = 0;
 
+    /**
+     * NAPA's {@code fit_tag_edges}: re-fit each tag36h11 tag's corners to all its outer and interior
+     * edges, keeping NAPA's corners when the fit is unsure. Ignored for other families. Presets
+     * don't change it.
+     */
+    public boolean napaFitTagEdges = false;
+
     /** Meter tag pixels and nudge manual exposure. Off by default. */
     public boolean tagExposureAssistant = false;
 
@@ -165,6 +172,7 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         result = prime * result + napaEmptyAcquireEvery;
         result = prime * result + napaCropExpandPx;
         result = prime * result + napaDropAfterMisses;
+        result = prime * result + (napaFitTagEdges ? 1231 : 1237);
         result = prime * result + (tagExposureAssistant ? 1231 : 1237);
         temp = Double.doubleToLongBits(tagExposureMaxRaw);
         result = prime * result + (int) (temp ^ (temp >>> 32));
@@ -216,6 +224,7 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
         if (napaEmptyAcquireEvery != other.napaEmptyAcquireEvery) return false;
         if (napaCropExpandPx != other.napaCropExpandPx) return false;
         if (napaDropAfterMisses != other.napaDropAfterMisses) return false;
+        if (napaFitTagEdges != other.napaFitTagEdges) return false;
         if (tagExposureAssistant != other.tagExposureAssistant) return false;
         if (Double.doubleToLongBits(tagExposureMaxRaw)
                 != Double.doubleToLongBits(other.tagExposureMaxRaw)) return false;

@@ -382,6 +382,17 @@ const changeNapa = (partial: Partial<AprilTagPipelineSettings>) => {
         tooltip="Re-search last-seen tags at the crop min-tag size"
         @update:modelValue="(value: boolean | undefined) => value !== undefined && changeNapa({ napaUseCrops: value })"
       />
+      <pv-switch
+        v-model="currentPipelineSettings.napaFitTagEdges"
+        :switch-cols="interactiveCols"
+        label="Fit corners to tag edges"
+        tooltip="NAPA re-fits each tag36h11 tag's corners to all its edges, keeping the ordinary corners when the fit is unsure. Mostly helps large, sharp or overexposed tags."
+        @update:modelValue="
+          (value: boolean | undefined) =>
+            value !== undefined &&
+            useCameraSettingsStore().changeCurrentPipelineSetting({ napaFitTagEdges: value }, false)
+        "
+      />
       <pv-slider
         v-model="currentPipelineSettings.decisionMargin"
         :slider-cols="interactiveCols"

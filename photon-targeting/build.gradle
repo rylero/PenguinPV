@@ -42,6 +42,9 @@ model {
                         srcDirs 'src/main/native/cpp', "$buildDir/generated/source/proto/main/cpp", "$buildDir/generated/native/cpp",
                                 "$rootDir/thirdparty/napa/src/napa_vision/_native"
                         include '**/*.c'
+                        // NAPA is a unity build: napa_core.c #includes every core/*.c, so compiling those
+                        // on their own as well would define everything twice.
+                        exclude 'core/**'
                     }
                     exportedHeaders {
                         srcDirs "$rootDir/thirdparty/napa/src/napa_vision/_native"
@@ -64,25 +67,24 @@ model {
                 }
             }
 
-            binaries.all {
-                it.tasks.withType(CppCompile) {
+            binaries.all { binary ->
+                binary.tasks.withType(CppCompile) {
                     it.dependsOn generateProto
                 }
-                it.tasks.withType(CCompile) {
-                    // NAPA is C99 with optional SIMD; don't fail the Photon build on its warnings.
-                    if (it.toolChain instanceof GccCompatibleToolChain) {
-                        it.compilerArgs.addAll([
-                            "-std=c11",
-                            "-Wno-error",
-                            "-Wno-unused-function"
-                        ])
-                    }
+                // NAPA is C11 with optional SIMD; don't fail the Photon build on its warnings.
+                // (The binary's tool chain, not the task's: the task's isn't set yet here.)
+                if (binary.toolChain instanceof GccCompatibleToolChain) {
+                    binary.cCompiler.args "-std=c11", "-Wno-error", "-Wno-unused-function"
+                } else if (binary.toolChain instanceof VisualCpp) {
+                    // NAPA 0.7 has implicit double -> int conversions (C4244); nativeutils adds /WX after
+                    // our args, so silence the warning instead of overriding /WX.
+                    binary.cCompiler.args "/wd4244"
                 }
-                if (it.toolChain instanceof GccCompatibleToolChain) {
-                    it.linker.args << "-lm"
+                if (binary.toolChain instanceof GccCompatibleToolChain) {
+                    binary.linker.args << "-lm"
                 }
-                if (it.targetPlatform.name == nativeUtils.wpi.platforms.systemcore) {
-                    nativeUtils.useRequiredLibrary(it, "mrclib_sconly")
+                if (binary.targetPlatform.name == nativeUtils.wpi.platforms.systemcore) {
+                    nativeUtils.useRequiredLibrary(binary, "mrclib_sconly")
                 }
             }
 
@@ -153,6 +155,12 @@ model {
                 lib library: "${nativeName}JNI", linkage: 'shared'
                 it.tasks.withType(CppCompile) {
                     it.dependsOn generateProto
+                }
+                // The suite compiles the tested component's C sources (NAPA) again: same flags.
+                if (it.toolChain instanceof GccCompatibleToolChain) {
+                    it.cCompiler.args "-std=c11", "-Wno-error", "-Wno-unused-function"
+                } else if (it.toolChain instanceof VisualCpp) {
+                    it.cCompiler.args "/wd4244"
                 }
                 if (it.targetPlatform.name == nativeUtils.wpi.platforms.systemcore) {
                     nativeUtils.useRequiredLibrary(it, "mrclib_sconly")

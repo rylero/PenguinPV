@@ -62,13 +62,14 @@ Java_org_photonvision_jni_NapaJni_destroy
 /*
  * Class:     org_photonvision_jni_NapaJni
  * Method:    detect
- * Signature: (JJIIIIIII[I[I[F[DI)I
+ * Signature: (JJIIIIIIIII[I[I[F[DI)I
  */
 JNIEXPORT jint JNICALL
 Java_org_photonvision_jni_NapaJni_detect
   (JNIEnv* env, jclass, jlong detector, jlong imageAddr, jint width,
    jint height, jint stride, jint minTagPx, jint maxHamming, jint minContrast,
-   jint minBorderCells, jint sharpeningX100, jintArray ids, jintArray hammings,
+   jint minBorderCells, jint sharpeningX100, jint splitTouching, jint options,
+   jintArray ids, jintArray hammings,
    jfloatArray decisionMargins, jdoubleArray corners, jint maxOut)
 {
   if (!detector || !imageAddr || maxOut <= 0) {
@@ -81,13 +82,19 @@ Java_org_photonvision_jni_NapaJni_detect
   params.min_contrast = minContrast;
   params.min_border_cells = minBorderCells;
   params.sharpening_x100 = sharpeningX100;
+  params.split_touching = splitTouching;
 
   const int cap = std::min(maxOut, 64);
   napa_detection out[64];
-  int n = napa_detect(
-      reinterpret_cast<napa_detector*>(detector),
-      reinterpret_cast<const uint8_t*>(imageAddr), width, height, stride,
-      &params, out, cap);
+  auto* det = reinterpret_cast<napa_detector*>(detector);
+  const auto* img = reinterpret_cast<const uint8_t*>(imageAddr);
+  // napa_detect_options is tag36h11-only (it returns -1 for other families), so
+  // the plain call stays the default path.
+  int n = options == 0
+              ? napa_detect(det, img, width, height, stride, &params, out, cap)
+              : napa_detect_options(det, img, width, height, stride, &params,
+                                    out, cap, 0, 0,
+                                    static_cast<unsigned>(options));
   if (n <= 0) {
     return n;
   }
