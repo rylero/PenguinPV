@@ -85,7 +85,7 @@ public class NapaModeTest {
         assertEquals(8, settings.napaAcquireEvery);
         assertEquals(1, settings.napaEmptyFullEvery);
         assertEquals(0, settings.napaTrackingFullEvery);
-        assertEquals(0, settings.napaEmptyAcquireEvery);
+        assertEquals(8, settings.napaEmptyAcquireEvery);
     }
 
     @Test
@@ -98,5 +98,6 @@ public class NapaModeTest {
         assertEquals(0, settings.napaAcquireEvery);
         assertEquals(1, settings.napaEmptyFullEvery);
         assertEquals(0, settings.napaTrackingFullEvery);
+        assertEquals(0, settings.napaEmptyAcquireEvery);
     }
 }

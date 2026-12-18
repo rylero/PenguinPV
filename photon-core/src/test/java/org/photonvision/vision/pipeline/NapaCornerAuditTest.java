@@ -622,6 +622,39 @@ public class NapaCornerAuditTest {
         }
     }
 
+    /**
+     * A tag too small for the full-frame 32-px pass must still be picked up from a cold start in
+     * Track32_16: an empty tracker has no crops, so only the periodic empty-tracker 16-px acquire can
+     * see it. Without it the tag never entered the tracker.
+     */
+    @Test
+    public void track32_16AcquiresSmallTagFromColdStart() {
+        var scene = single("cold 12px", tagAt(7, 500, 350, FX * TAG_SIZE / 12, 10, 0, 20));
+        Mat img = render(scene);
+        var tag = scene.tags().get(0);
+        double[] expected = expectedUpstreamCorners(scene.camera(), tag);
+        // Precondition: full32 can't see it (if NAPA ever can, this test proves nothing).
+        assertEquals(null, byId(toUpstream(napaRaw(img, 32, 0, 0)), tag.id()));
+        assertNotNull(byId(toUpstream(napaRaw(img, 16, 0, 0)), tag.id()));
+
+        var settings = settings(NapaMode.Track32_16);
+        var pipe = new NapaDetectionPipe();
+        pipe.setParams(settings);
+        int frames = 24;
+        int found = 0;
+        for (int f = 0; f < frames; f++) {
+            var det = byId(pipe.run(frameOf(img)).output, tag.id());
+            if (det != null) {
+                assertCornersMatchTruth("cold-start frame " + f, det, expected);
+                found++;
+            }
+        }
+        pipe.release();
+        img.release();
+        // Acquired on the first empty-tracker sweep, then held by 16-px tracking crops.
+        assertEquals(frames, found);
+    }
+
     private static double tagSidePx(double[] c) {
         double s = 0;
         for (int i = 0; i < 4; i++) {

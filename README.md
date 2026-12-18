@@ -2,11 +2,11 @@
 
 PenguinPV is a WPILib 2027 / SystemCore fork of PhotonVision. See [PENGUIN.md](PENGUIN.md) for versioning, builds and the PenguinPV vendordep.
 
-This tree is a PhotonVision fork whose AprilTag pipeline uses [NAPA](https://github.com/zwatx/NAPA) in Spectrum's **32 full-frame + 16 tracking-crop** mode ([CD 525801](https://www.chiefdelphi.com/t/introducing-napa-a-faster-apriltag-detector/525801/19)). Every frame is searched at `min_tag_px=32`. Previously seen tags are re-searched at `min_tag_px=16` in padded crops, and a periodic full-frame 16-px sweep lets distant tags enter the tracker.
+This tree is a PhotonVision fork whose AprilTag pipeline uses [NAPA](https://github.com/zwatx/NAPA) in Spectrum's **32 full-frame + 16 tracking-crop** mode ([CD 525801](https://www.chiefdelphi.com/t/introducing-napa-a-faster-apriltag-detector/525801/19)). Every frame is searched at `min_tag_px=32`. Previously seen tags are re-searched at `min_tag_px=16` in padded crops, and a periodic full-frame 16-px sweep (every 8 frames, with or without tracked tags) lets distant tags enter the tracker.
 
 NAPA is the default AprilTag algorithm (UMich and ArUco remain selectable). Its mode is set on the AprilTag tab: `32+16`, full-frame 32, full-frame 16 Hamming 1, or custom sliders.
 
-NAPA. Copyright (c) 2026 Zachary Wilson. Vendored at `thirdparty/napa` under GPL-3.0-only.
+NAPA. Copyright (c) 2026 Zachary Wilson. Vendored at `thirdparty/napa` (0.7.0, `51afebb`) under GPL-3.0-only.
 
 [![Discord](https://img.shields.io/discord/725836368059826228?color=%23738ADB&label=Join%20our%20Discord&logo=discord&logoColor=white)](https://discord.gg/wYxTwym)
 

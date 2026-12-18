@@ -364,7 +364,7 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   napaAcquireEvery: 8,
   napaEmptyFullEvery: 1,
   napaTrackingFullEvery: 0,
-  napaEmptyAcquireEvery: 0,
+  napaEmptyAcquireEvery: 8,
   napaDropAfterMisses: 0,
   napaFitTagEdges: false,
   tagExposureAssistant: false,

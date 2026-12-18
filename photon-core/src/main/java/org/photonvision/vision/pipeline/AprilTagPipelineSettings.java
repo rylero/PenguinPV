@@ -87,9 +87,9 @@ public class AprilTagPipelineSettings extends AdvancedPipelineSettings {
 
     /**
      * Full-frame crop-min search period when the tracker is empty. {@code 0} disables it (empty
-     * frames stay on the cheap full-min pass).
+     * frames stay on the cheap full-min pass, so tags it can't see are never acquired).
      */
-    public int napaEmptyAcquireEvery = 0;
+    public int napaEmptyAcquireEvery = 8;
 
     /** Extra crop padding per consecutive miss, in pixels. */
     public int napaCropExpandPx = 72;

@@ -27,7 +27,6 @@ const interactiveCols = computed(() =>
 const napaScheduleDefaults: Partial<AprilTagPipelineSettings> = {
   napaEmptyFullEvery: 1,
   napaTrackingFullEvery: 0,
-  napaEmptyAcquireEvery: 0,
   napaCropExpandPx: 72,
   napaDropAfterMisses: 0
 };
@@ -40,6 +39,7 @@ const napaPresets: Record<Exclude<NapaMode, NapaMode.Custom | NapaMode.Upstream>
     napaCropMinTagPx: 32,
     napaCropMarginPx: 64,
     napaAcquireEvery: 0,
+    napaEmptyAcquireEvery: 0,
     napaUseCrops: false,
     napaMaxHamming: 3
   },
@@ -49,6 +49,7 @@ const napaPresets: Record<Exclude<NapaMode, NapaMode.Custom | NapaMode.Upstream>
     napaCropMinTagPx: 16,
     napaCropMarginPx: 64,
     napaAcquireEvery: 0,
+    napaEmptyAcquireEvery: 0,
     napaUseCrops: false,
     napaMaxHamming: 1
   },
@@ -58,6 +59,7 @@ const napaPresets: Record<Exclude<NapaMode, NapaMode.Custom | NapaMode.Upstream>
     napaCropMinTagPx: 16,
     napaCropMarginPx: 64,
     napaAcquireEvery: 8,
+    napaEmptyAcquireEvery: 8,
     napaUseCrops: true,
     napaMaxHamming: 3
   }
@@ -298,7 +300,7 @@ const changeNapa = (partial: Partial<AprilTagPipelineSettings>) => {
         v-model="currentPipelineSettings.napaEmptyAcquireEvery"
         :slider-cols="interactiveCols"
         label="No-tag fine full-frame every N"
-        tooltip="When no tags are tracked, also run a full-frame crop-min (finer) search every N frames. Expensive. 0 = never (recommended)."
+        tooltip="When no tags are tracked, run a full-frame crop-min (finer) search instead every N frames, so tags too small for the full-frame pass can still be acquired. 0 = never (they are then never picked up from a cold start)."
         :min="0"
         :max="30"
         @update:modelValue="(value: number) => changeNapa({ napaEmptyAcquireEvery: value })"

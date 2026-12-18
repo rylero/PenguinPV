@@ -247,7 +247,7 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         settings.napaMaxHamming = mode.maxHamming;
         settings.napaEmptyFullEvery = 1;
         settings.napaTrackingFullEvery = 0;
-        settings.napaEmptyAcquireEvery = 0;
+        settings.napaEmptyAcquireEvery = mode.emptyAcquireEvery;
         settings.napaCropExpandPx = 72;
         settings.napaDropAfterMisses = 0;
     }

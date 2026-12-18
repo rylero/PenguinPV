@@ -28,21 +28,25 @@ package org.photonvision.vision.apriltag;
  * @param cropMinTagPx crop / acquire {@code min_tag_px}
  * @param cropMarginPx padding around last-seen tags
  * @param acquireEvery full-frame 16-px acquire period while tracking; {@code 0} disables it
+ * @param emptyAcquireEvery full-frame 16-px acquire period while the tracker is empty; {@code 0}
+ *     disables it. Without it a tag that the full-frame pass can't see never enters the tracker
+ *     from a cold start.
  * @param useCrops whether to run the tracking-crop pass
  * @param maxHamming NAPA decode Hamming budget
  */
 public enum NapaMode {
-    Full32(32, 32, 64, 0, false, 3),
-    Full16Hamming1(16, 16, 64, 0, false, 1),
-    Track32_16(32, 16, 64, 8, true, 3),
-    Custom(32, 16, 64, 8, true, 3),
+    Full32(32, 32, 64, 0, 0, false, 3),
+    Full16Hamming1(16, 16, 64, 0, 0, false, 1),
+    Track32_16(32, 16, 64, 8, 8, true, 3),
+    Custom(32, 16, 64, 8, 8, true, 3),
     @Deprecated
-    Upstream(32, 16, 64, 8, true, 3);
+    Upstream(32, 16, 64, 8, 8, true, 3);
 
     public final int fullMinTagPx;
     public final int cropMinTagPx;
     public final int cropMarginPx;
     public final int acquireEvery;
+    public final int emptyAcquireEvery;
     public final boolean useCrops;
     public final int maxHamming;
 
@@ -51,12 +55,14 @@ public enum NapaMode {
             int cropMinTagPx,
             int cropMarginPx,
             int acquireEvery,
+            int emptyAcquireEvery,
             boolean useCrops,
             int maxHamming) {
         this.fullMinTagPx = fullMinTagPx;
         this.cropMinTagPx = cropMinTagPx;
         this.cropMarginPx = cropMarginPx;
         this.acquireEvery = acquireEvery;
+        this.emptyAcquireEvery = emptyAcquireEvery;
         this.useCrops = useCrops;
         this.maxHamming = maxHamming;
     }
