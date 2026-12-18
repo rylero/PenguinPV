@@ -18,8 +18,10 @@
 package org.photonvision.vision.apriltag;
 
 /**
- * One NAPA detection in full-frame pixel-centre coordinates, AprilTag {@code p[0]..p[3]} order
- * (canonical top-left first). The centre of the top-left pixel is (0, 0).
+ * One NAPA detection as NAPA reports it, moved into full-frame coordinates: NAPA/OpenCV corner
+ * order (upstream AprilTag's {@code p[1], p[0], p[3], p[2]}) and pixel-centre coordinates, where
+ * the centre of the top-left pixel is (0, 0). {@link NapaDetections#toUpstreamCorners} converts
+ * them to upstream order and convention; nothing else should.
  */
 public record NapaObservation(int id, int hamming, float decisionMargin, double[] corners) {
     public NapaObservation {
