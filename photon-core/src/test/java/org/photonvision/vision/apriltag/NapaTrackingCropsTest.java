@@ -65,6 +65,28 @@ public class NapaTrackingCropsTest {
         assertTrue(tracker.shouldAcquireFullFrame());
     }
 
+    /**
+     * Found by ChillOutRobot's full-vision sim: the tracker starts empty (no acquire scan runs then),
+     * picks up a tag, and from then on the tracking acquire must still come due. A ++ on the
+     * initial MAX_VALUE wrapped to MIN_VALUE, so it never did, and new tags away from the tracked
+     * ones were never acquired.
+     */
+    @Test
+    public void acquireComesDueAfterStartingEmpty() {
+        var tracker = new NapaTrackingCrops(64, 72, 8, 1, 0, 0, 0);
+        tracker.update(List.of());
+        tracker.update(List.of());
+        tracker.update(List.of(obs(2, square(1090, 75, 12))));
+        assertFalse(tracker.isEmpty());
+        assertTrue(tracker.shouldAcquireFullFrame());
+        tracker.markAcquired();
+        for (int i = 0; i < 8; i++) {
+            assertFalse(tracker.shouldAcquireFullFrame());
+            tracker.update(List.of(obs(2, square(1090, 75, 12))));
+        }
+        assertTrue(tracker.shouldAcquireFullFrame());
+    }
+
     @Test
     public void emptyDoesNotAcquireEveryFrame() {
         var tracker = new NapaTrackingCrops(16, 8, 3);

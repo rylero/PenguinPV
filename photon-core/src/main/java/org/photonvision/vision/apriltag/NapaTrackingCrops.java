@@ -155,10 +155,13 @@ public class NapaTrackingCrops {
     }
 
     public void update(List<NapaObservation> detections) {
-        framesSinceAcquire++;
-        framesSinceEmptyFull++;
-        framesSinceTrackingFull++;
-        framesSinceEmptyAcquire++;
+        // Saturating: the counters start at MAX_VALUE ("due now"), and a plain ++ would wrap that
+        // to MIN_VALUE, so a scan never yet run (e.g. the tracking acquire, while the tracker was
+        // empty) would not come due for 2^31 frames
+        framesSinceAcquire = saturatingIncrement(framesSinceAcquire);
+        framesSinceEmptyFull = saturatingIncrement(framesSinceEmptyFull);
+        framesSinceTrackingFull = saturatingIncrement(framesSinceTrackingFull);
+        framesSinceEmptyAcquire = saturatingIncrement(framesSinceEmptyAcquire);
         var seen = new HashMap<Integer, NapaObservation>();
         for (var det : detections) {
             seen.put(det.id(), det);
@@ -204,6 +207,10 @@ public class NapaTrackingCrops {
             lastCorners.remove(id);
             missesById.remove(id);
         }
+    }
+
+    private static int saturatingIncrement(int n) {
+        return n == Integer.MAX_VALUE ? n : n + 1;
     }
 
     public void reset() {
