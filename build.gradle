@@ -130,7 +130,13 @@ subprojects {
 tasks.register('publishPenguinPV') {
     group = "PenguinPV"
     description = "Publishes photon-targeting, photon-lib, the server jar and PenguinPV.json to penguinMavenRepo."
-    dependsOn ':photon-targeting:jar', ':photon-targeting:publish', ':photon-lib:publish', ':photon-server:publish'
+    dependsOn ':photon-targeting:jar', ':photon-targeting:publish', ':photon-lib:publish'
+    // The server jar is named for the host, but -Ponlylinuxsystemcore builds photon-targeting
+    // without host natives, so publishing it then would overwrite the host jar with one that has
+    // no photontargetingJNI. SystemCore runs PenguinPV from the linuxarm64 jar / ipk instead.
+    if (!project.hasProperty('onlylinuxsystemcore')) {
+        dependsOn ':photon-server:publish'
+    }
     doLast {
         copy {
             from project(':photon-lib').ext.photonlibFileOutput

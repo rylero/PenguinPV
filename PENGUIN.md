@@ -63,6 +63,9 @@ gradlew publishPenguinPV                                            # host platf
 gradlew publishPenguinPV -Ponlylinuxsystemcore                      # robot natives (SystemCore)
 ```
 
+The SystemCore run doesn't publish the server jar: its photon-targeting has no host natives, so
+that jar would have no photontargetingJNI and would replace the host one.
+
 This writes a static Maven repo with `org.photonvision:photonlib-java`, `photontargeting-java`,
 `photonlib-cpp`, `photontargeting-cpp` (JNI + natives for the platform built),
 `org.photonvision:PenguinPV-json:1.0`, and the server jar for the platform built,
